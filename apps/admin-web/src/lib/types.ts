@@ -1,0 +1,160 @@
+export type OrientationDeg = 0 | 90 | 180 | 270;
+export type MediaType = 'video' | 'image';
+export type ScreenStatus = 'pending' | 'paired' | 'disabled';
+
+export interface Organization {
+  id: string;
+  name: string;
+  slug: string;
+  brandLogoUrl?: string | null;
+  primaryColor: string;
+  createdAt: string;
+}
+
+export interface Venue {
+  id: string;
+  orgId: string;
+  name: string;
+  timezone: string;
+  address?: string | null;
+  phone?: string | null;
+  createdAt: string;
+}
+
+export interface MediaAsset {
+  id: string;
+  orgId: string;
+  venueId?: string | null;
+  title: string;
+  mediaType: MediaType;
+  mimeType: string;
+  r2Key: string;
+  publicUrl: string;
+  sha256: string;
+  fileSizeBytes: number;
+  durationSec: number;
+  width?: number | null;
+  height?: number | null;
+  createdAt: string;
+}
+
+export interface PlaylistItem {
+  id: string;
+  playlistId: string;
+  mediaId: string;
+  sortOrder: number;
+  durationSec?: number | null;
+}
+
+export interface Playlist {
+  id: string;
+  orgId: string;
+  venueId?: string | null;
+  name: string;
+  description?: string | null;
+  items: PlaylistItem[];
+  updatedAt: string;
+}
+
+export interface ScreenSchedule {
+  id: string;
+  screenId: string;
+  playlistId: string;
+  name: string;
+  /** ISO-8601 weekdays: 1=Monday .. 7=Sunday */
+  daysOfWeek: number[];
+  /** 24-hour HH:mm string, e.g. "10:30" */
+  startTime: string;
+  /** 24-hour HH:mm string, e.g. "20:00" */
+  endTime: string;
+  priority: number;
+  enabled: boolean;
+}
+
+export interface Screen {
+  id: string;
+  orgId?: string | null;
+  venueId?: string | null;
+  name: string;
+  deviceUuid: string;
+  pairingCode?: string | null;
+  pairingExpiresAt?: string | null;
+  deviceTokenHash?: string | null;
+  /** Plain token held temporarily ONLY until TV polls claim-status once */
+  pendingPlainToken?: string | null;
+  status: ScreenStatus;
+  orientationDeg: OrientationDeg;
+  muted: boolean;
+  defaultPlaylistId?: string | null;
+  manifestVersion: number;
+  appVersion?: string | null;
+  lastSeenAt?: string | null;
+  lastPlayingTitle?: string | null;
+  freeStorageMb?: number | null;
+  cacheFilesCount?: number | null;
+  updatedAt: string;
+}
+
+export interface SyncManifestMedia {
+  id: string;
+  title: string;
+  mediaType: MediaType;
+  mimeType: string;
+  url: string;
+  sha256: string;
+  fileSizeBytes: number;
+  durationSec: number;
+}
+
+export interface SyncManifestPlaylist {
+  id: string;
+  name: string;
+  items: {
+    mediaId: string;
+    durationSec: number;
+    sortOrder: number;
+  }[];
+}
+
+export interface DeviceSyncManifest {
+  screenId: string;
+  screenName: string;
+  venueName: string;
+  timezone: string;
+  manifestVersion: number;
+  orientationDeg: OrientationDeg;
+  muted: boolean;
+  defaultPlaylistId: string | null;
+  playlists: SyncManifestPlaylist[];
+  schedules: {
+    id: string;
+    name: string;
+    playlistId: string;
+    daysOfWeek: number[];
+    startTime: string;
+    endTime: string;
+    priority: number;
+    enabled: boolean;
+  }[];
+  media: SyncManifestMedia[];
+  serverTimeIso: string;
+}
+
+export interface HeartbeatPayload {
+  playingMediaId?: string | null;
+  playingTitle?: string | null;
+  manifestVersion?: number;
+  cacheFilesCount?: number;
+  freeStorageMb?: number;
+  isOfflineCacheReady?: boolean;
+  appVersion?: string;
+}
+
+export interface LocalStoreData {
+  organizations: Organization[];
+  venues: Venue[];
+  mediaAssets: MediaAsset[];
+  playlists: Playlist[];
+  screens: Screen[];
+  schedules: ScreenSchedule[];
+}

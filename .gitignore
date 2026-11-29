@@ -1,0 +1,16 @@
+node_modules/
+.next/
+out/
+.env
+.env.local
+.env*.local
+.DS_Store
+*.log
+apps/admin-web/.tym-local-data/
+apps/tv-player-android/.gradle/
+apps/tv-player-android/build/
+apps/tv-player-android/app/build/
+apps/tv-player-android/local.properties
+releases/*.apk
+*.iml
+.idea/

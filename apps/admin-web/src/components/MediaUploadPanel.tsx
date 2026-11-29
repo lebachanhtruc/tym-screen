@@ -1,0 +1,236 @@
+'use client';
+
+import { useRef, useState } from 'react';
+import { UploadCloud, Loader2, CheckCircle2, AlertCircle } from 'lucide-react';
+import type { Venue } from '@/lib/types';
+
+async function computeSha256Hex(file: File): Promise<string> {
+  const buf = await file.arrayBuffer();
+  const digest = await crypto.subtle.digest('SHA-256', buf);
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+async function probeMediaMetadata(file: File): Promise<{
+  durationSec: number;
+  width: number | null;
+  height: number | null;
+}> {
+  if (file.type.startsWith('video/')) {
+    return new Promise((resolve) => {
+      const video = document.createElement('video');
+      video.preload = 'metadata';
+      const url = URL.createObjectURL(file);
+      video.onloadedmetadata = () => {
+        const durationSec = Math.max(1, Math.round(video.duration || 15));
+        const width = video.videoWidth || null;
+        const height = video.videoHeight || null;
+        URL.revokeObjectURL(url);
+        resolve({ durationSec, width, height });
+      };
+      video.onerror = () => {
+        URL.revokeObjectURL(url);
+        resolve({ durationSec: 15, width: null, height: null });
+      };
+      video.src = url;
+    });
+  }
+
+  return new Promise((resolve) => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      const width = img.naturalWidth || null;
+      const height = img.naturalHeight || null;
+      URL.revokeObjectURL(url);
+      resolve({ durationSec: 10, width, height });
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      resolve({ durationSec: 10, width: null, height: null });
+    };
+    img.src = url;
+  });
+}
+
+export function MediaUploadPanel({
+  venues,
+  selectedVenueId,
+  onUploaded,
+}: {
+  venues: Venue[];
+  selectedVenueId: string;
+  onUploaded: () => Promise<void>;
+}) {
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const [venueId, setVenueId] = useState(selectedVenueId || venues[0]?.id || '');
+  const [dragging, setDragging] = useState(false);
+  const [status, setStatus] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
+
+  async function processFiles(files: FileList | null) {
+    if (!files || files.length === 0) return;
+    setUploading(true);
+    setError(null);
+    setStatus(null);
+
+    try {
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+        const isVideo = file.type.startsWith('video/');
+        const isImage = file.type.startsWith('image/');
+        if (!isVideo && !isImage) {
+          throw new Error(`File "${file.name}" không phải video (.mp4) hoặc ảnh (.jpg/.png/.webp).`);
+        }
+
+        setStatus(`(${i + 1}/${files.length}) Đang tính SHA-256 & đọc thông số ${file.name}...`);
+        const [sha256, meta] = await Promise.all([
+          computeSha256Hex(file),
+          probeMediaMetadata(file),
+        ]);
+
+        setStatus(`(${i + 1}/${files.length}) Đang xin link upload cho ${file.name}...`);
+        const venueObj = venues.find((v) => v.id === venueId);
+        const presignRes = await fetch('/api/media/presign', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            filename: file.name,
+            mimeType: file.type,
+            venueSlug: venueObj?.name || 'tym-agency',
+          }),
+        });
+        const presign = (await presignRes.json()) as {
+          r2Key?: string;
+          uploadUrl?: string;
+          publicUrl?: string;
+          error?: string;
+        };
+        if (!presignRes.ok || !presign.uploadUrl || !presign.r2Key || !presign.publicUrl) {
+          throw new Error(presign.error || 'Không tạo được link upload');
+        }
+
+        setStatus(`(${i + 1}/${files.length}) Đang tải file lên kho lưu trữ...`);
+        const putRes = await fetch(presign.uploadUrl, {
+          method: 'PUT',
+          headers: { 'Content-Type': file.type },
+          body: file,
+        });
+        if (!putRes.ok) {
+          throw new Error(`Upload file thất bại (HTTP ${putRes.status})`);
+        }
+
+        const cleanTitle = file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ');
+        const regRes = await fetch('/api/media', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            venueId: venueId || null,
+            title: cleanTitle,
+            mediaType: isVideo ? 'video' : 'image',
+            mimeType: file.type,
+            r2Key: presign.r2Key,
+            publicUrl: presign.publicUrl,
+            sha256,
+            fileSizeBytes: file.size,
+            durationSec: meta.durationSec,
+            width: meta.width,
+            height: meta.height,
+          }),
+        });
+        const reg = (await regRes.json()) as { error?: string };
+        if (!regRes.ok) {
+          throw new Error(reg.error || 'Lưu thông tin media thất bại');
+        }
+      }
+
+      setStatus(`Đã tải lên thành công ${files.length} file và xác thực SHA-256!`);
+      await onUploaded();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Upload thất bại');
+      setStatus(null);
+    } finally {
+      setUploading(false);
+      if (inputRef.current) inputRef.current.value = '';
+    }
+  }
+
+  return (
+    <div className="rounded-2xl border border-white/10 bg-[#11151C] p-5">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 className="text-sm font-bold text-white">Tải Video / Poster Mới Lên Thư Viện</h3>
+          <p className="text-xs text-zinc-400">
+            Hỗ trợ MP4 (H.264 1080×1920 hoặc 1920×1080), JPG, PNG, WebP · Tự động tạo chữ ký SHA-256 cho TV tải offline
+          </p>
+        </div>
+        <select
+          value={venueId}
+          onChange={(e) => setVenueId(e.target.value)}
+          className="rounded-lg border border-white/12 bg-[#090B0F] px-3 py-1.5 text-xs text-zinc-200 outline-none focus:border-[#D4A853]"
+        >
+          {venues.map((v) => (
+            <option key={v.id} value={v.id}>
+              Quán: {v.name}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <div
+        onDragOver={(e) => {
+          e.preventDefault();
+          setDragging(true);
+        }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setDragging(false);
+          void processFiles(e.dataTransfer.files);
+        }}
+        onClick={() => !uploading && inputRef.current?.click()}
+        className={`flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed px-6 py-8 text-center transition ${
+          dragging
+            ? 'border-[#D4A853] bg-[#D4A853]/10'
+            : 'border-white/15 bg-[#090B0F]/70 hover:border-[#D4A853]/50 hover:bg-[#090B0F]'
+        }`}
+      >
+        <input
+          ref={inputRef}
+          type="file"
+          multiple
+          accept="video/mp4,video/quicktime,image/jpeg,image/png,image/webp"
+          className="hidden"
+          onChange={(e) => void processFiles(e.target.files)}
+        />
+        {uploading ? (
+          <Loader2 className="mb-2 h-8 w-8 animate-spin text-[#D4A853]" />
+        ) : (
+          <UploadCloud className="mb-2 h-8 w-8 text-[#D4A853]" />
+        )}
+        <p className="text-sm font-semibold text-white">
+          {uploading ? 'Đang xử lý & tải lên...' : 'Kéo thả video/ảnh vào đây hoặc bấm để chọn file'}
+        </p>
+        <p className="mt-1 text-xs text-zinc-500">
+          Upload thẳng lên Cloudflare R2 (hoặc ổ đĩa Local Pilot) — không nghẽn băng thông server
+        </p>
+      </div>
+
+      {status && (
+        <div className="mt-3 flex items-center gap-2 rounded-lg border border-emerald-500/25 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-300">
+          <CheckCircle2 className="h-4 w-4 shrink-0" />
+          <span>{status}</span>
+        </div>
+      )}
+
+      {error && (
+        <div className="mt-3 flex items-center gap-2 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-300">
+          <AlertCircle className="h-4 w-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
+    </div>
+  );
+}

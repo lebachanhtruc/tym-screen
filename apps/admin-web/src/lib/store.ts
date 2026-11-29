@@ -1,0 +1,1114 @@
+import crypto from 'crypto';
+import fs from 'fs';
+import path from 'path';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import type {
+  DeviceSyncManifest,
+  HeartbeatPayload,
+  LocalStoreData,
+  MediaAsset,
+  OrientationDeg,
+  Playlist,
+  PlaylistItem,
+  Screen,
+  ScreenSchedule,
+  Venue,
+} from './types';
+import { getLocalMediaDir, resolveSafeLocalMediaPath } from './r2';
+
+const DEFAULT_ORG_ID = '11111111-1111-4111-8111-111111111111';
+const DEFAULT_VENUE_ID = '22222222-2222-4222-8222-222222222222';
+const DEFAULT_PLAYLIST_ALL_DAY_ID = '33333333-3333-4333-8333-333333333331';
+const DEFAULT_PLAYLIST_EVENING_ID = '33333333-3333-4333-8333-333333333332';
+
+// Unambiguous alphabet for TV pairing codes (excludes 0/O/1/I/L)
+const PAIRING_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+
+export function generatePairingCode(): string {
+  const bytes = crypto.randomBytes(6);
+  let out = '';
+  for (let i = 0; i < 6; i++) {
+    out += PAIRING_ALPHABET[bytes[i] % PAIRING_ALPHABET.length];
+  }
+  return `${out.slice(0, 3)}-${out.slice(3)}`;
+}
+
+export function normalizePairingCode(raw: string): string {
+  const clean = raw.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (clean.length === 6) return `${clean.slice(0, 3)}-${clean.slice(3)}`;
+  return raw.trim().toUpperCase();
+}
+
+export function generateDeviceToken(): string {
+  return `tym_dev_${crypto.randomBytes(24).toString('hex')}`;
+}
+
+export function hashToken(plainToken: string): string {
+  return crypto.createHash('sha256').update(plainToken).digest('hex');
+}
+
+export function isSupabaseConfigured(): boolean {
+  return Boolean(
+    process.env.NEXT_PUBLIC_SUPABASE_URL &&
+      process.env.SUPABASE_SERVICE_ROLE_KEY
+  );
+}
+
+export function getSupabaseAdmin(): SupabaseClient | null {
+  if (!isSupabaseConfigured()) return null;
+  return createClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY!,
+    { auth: { persistSession: false } }
+  );
+}
+
+// ============================================================================
+// LOCAL PILOT PERSISTENCE (Zero-Config JSON + Pre-seeded Pâtisserie Dzung Videos)
+// ============================================================================
+function getStorePath(): string {
+  const dir = process.env.TYM_LOCAL_DATA_DIR || path.join(process.cwd(), '.tym-local-data');
+  fs.mkdirSync(dir, { recursive: true });
+  return path.join(dir, 'store.json');
+}
+
+function sha256File(filePath: string): string {
+  const hash = crypto.createHash('sha256');
+  hash.update(fs.readFileSync(filePath));
+  return hash.digest('hex');
+}
+
+function seedLocalStoreIfMissing(): LocalStoreData {
+  const storePath = getStorePath();
+  if (fs.existsSync(storePath)) {
+    return JSON.parse(fs.readFileSync(storePath, 'utf8')) as LocalStoreData;
+  }
+
+  const now = new Date().toISOString();
+  const seededMedia: MediaAsset[] = [];
+
+  // Auto-import Pâtisserie Dzung's 4 real vertical storefront videos if present on this Mac!
+  const candidateVideos = [
+    {
+      id: '44444444-4444-4444-8444-444444444401',
+      title: 'Lẩu Thái Tom-Yum · 20s Cửa Kính (9:16)',
+      src: '/Users/lebachanhtruc/Desktop/thiết kế/Comercial Ai Agent Videos/Patisserie Dzung/Patisserie_Dzung_Lau_Thai_Tom_Yum_9x16_20s.mp4',
+      r2Key: 'patisserie-dzung/lau-thai-tom-yum-20s.mp4',
+      durationSec: 20,
+    },
+    {
+      id: '44444444-4444-4444-8444-444444444402',
+      title: 'Xôi Gà Mắm Nhỉ · 20s Cửa Kính (9:16)',
+      src: '/Users/lebachanhtruc/Desktop/thiết kế/Comercial Ai Agent Videos/Patisserie Dzung/Patisserie_Dzung_Xoi_Ga_TV_Cua_Kinh_9x16_20s.mp4',
+      r2Key: 'patisserie-dzung/xoi-ga-cua-kinh-20s.mp4',
+      durationSec: 20,
+    },
+    {
+      id: '44444444-4444-4444-8444-444444444403',
+      title: 'Bắp Xào Bơ Tép Khô · 20s Cửa Kính (9:16)',
+      src: '/Users/lebachanhtruc/Desktop/thiết kế/Comercial Ai Agent Videos/Patisserie Dzung/Patisserie_Dzung_Bap_Xao_TV_Cua_Kinh_9x16_20s.mp4',
+      r2Key: 'patisserie-dzung/bap-xao-cua-kinh-20s.mp4',
+      durationSec: 20,
+    },
+    {
+      id: '44444444-4444-4444-8444-444444444404',
+      title: 'Bánh Bông Lan Trứng Muối · 20s Cửa Kính (9:16)',
+      src: '/Users/lebachanhtruc/Desktop/thiết kế/Comercial Ai Agent Videos/Patisserie Dzung/Patisserie_Dzung_Banh_Bong_Lan_TV_Cua_Kinh_9x16_20s.mp4',
+      r2Key: 'patisserie-dzung/banh-bong-lan-cua-kinh-20s.mp4',
+      durationSec: 20,
+    },
+  ];
+
+  getLocalMediaDir();
+  for (const v of candidateVideos) {
+    if (fs.existsSync(v.src)) {
+      const dst = resolveSafeLocalMediaPath(v.r2Key);
+      if (!fs.existsSync(dst)) {
+        fs.copyFileSync(v.src, dst);
+      }
+      const stat = fs.statSync(dst);
+      seededMedia.push({
+        id: v.id,
+        orgId: DEFAULT_ORG_ID,
+        venueId: DEFAULT_VENUE_ID,
+        title: v.title,
+        mediaType: 'video',
+        mimeType: 'video/mp4',
+        r2Key: v.r2Key,
+        publicUrl: `/api/media/local-file?key=${encodeURIComponent(v.r2Key)}`,
+        sha256: sha256File(dst),
+        fileSizeBytes: stat.size,
+        durationSec: v.durationSec,
+        width: 1080,
+        height: 1920,
+        createdAt: now,
+      });
+    }
+  }
+
+  const allDayItems: PlaylistItem[] = seededMedia.map((m, idx) => ({
+    id: `55555555-5555-4555-8555-55555555550${idx + 1}`,
+    playlistId: DEFAULT_PLAYLIST_ALL_DAY_ID,
+    mediaId: m.id,
+    sortOrder: idx,
+    durationSec: m.durationSec,
+  }));
+
+  const eveningItems: PlaylistItem[] = seededMedia
+    .slice(0, 2)
+    .map((m, idx) => ({
+      id: `55555555-5555-4555-8555-55555555560${idx + 1}`,
+      playlistId: DEFAULT_PLAYLIST_EVENING_ID,
+      mediaId: m.id,
+      sortOrder: idx,
+      durationSec: m.durationSec,
+    }));
+
+  const demoToken = 'tym_dev_pilot_patisserie_dzung_demo_token';
+
+  const initial: LocalStoreData = {
+    organizations: [
+      {
+        id: DEFAULT_ORG_ID,
+        name: 'TYM Production',
+        slug: 'tym-production',
+        primaryColor: '#D4A853',
+        createdAt: now,
+      },
+    ],
+    venues: [
+      {
+        id: DEFAULT_VENUE_ID,
+        orgId: DEFAULT_ORG_ID,
+        name: 'Pâtisserie Dzung — Brossard',
+        timezone: 'America/Toronto',
+        address: '5918 Av. Auteuil, Brossard, QC J4Z 1N2',
+        phone: '514-880-8388',
+        createdAt: now,
+      },
+    ],
+    mediaAssets: seededMedia,
+    playlists: [
+      {
+        id: DEFAULT_PLAYLIST_ALL_DAY_ID,
+        orgId: DEFAULT_ORG_ID,
+        venueId: DEFAULT_VENUE_ID,
+        name: 'TV Cửa Kính — Vòng Lặp Cả Ngày (9:16)',
+        description: '4 video dọc 20s: Lẩu Thái Tom-Yum, Xôi Gà Mắm Nhỉ, Bắp Xào, Bánh Bông Lan Trứng Muối',
+        items: allDayItems,
+        updatedAt: now,
+      },
+      {
+        id: DEFAULT_PLAYLIST_EVENING_ID,
+        orgId: DEFAULT_ORG_ID,
+        venueId: DEFAULT_VENUE_ID,
+        name: 'Menu Chiều & Cuối Tuần — Món Tiệc Nóng',
+        description: 'Ưu tiên Lẩu Thái Tom-Yum & Xôi Gà Mắm Nhỉ khung 15:30–20:00 (Thứ 6–CN)',
+        items: eveningItems,
+        updatedAt: now,
+      },
+    ],
+    screens: [
+      {
+        id: '66666666-6666-4666-8666-666666666601',
+        orgId: DEFAULT_ORG_ID,
+        venueId: DEFAULT_VENUE_ID,
+        name: 'TV Cửa Kính Dọc (TCL Fire TV)',
+        deviceUuid: 'tcl-firetv-dzung-window-01',
+        pairingCode: null,
+        pairingExpiresAt: null,
+        deviceTokenHash: hashToken(demoToken),
+        status: 'paired',
+        orientationDeg: 90,
+        muted: true,
+        defaultPlaylistId: DEFAULT_PLAYLIST_ALL_DAY_ID,
+        manifestVersion: 1,
+        appVersion: '1.0.0',
+        lastSeenAt: now,
+        lastPlayingTitle: seededMedia[0]?.title ?? null,
+        freeStorageMb: 3840,
+        cacheFilesCount: seededMedia.length,
+        updatedAt: now,
+      },
+    ],
+    schedules: [
+      {
+        id: '77777777-7777-4777-8777-777777777701',
+        screenId: '66666666-6666-4666-8666-666666666601',
+        playlistId: DEFAULT_PLAYLIST_EVENING_ID,
+        name: 'Cuối Tuần Món Tiệc Chiều (T6–CN 15:30–20:00)',
+        daysOfWeek: [5, 6, 7],
+        startTime: '15:30',
+        endTime: '20:00',
+        priority: 20,
+        enabled: true,
+      },
+    ],
+  };
+
+  saveLocalStore(initial);
+  return initial;
+}
+
+function readLocalStore(): LocalStoreData {
+  return seedLocalStoreIfMissing();
+}
+
+function saveLocalStore(data: LocalStoreData): void {
+  const storePath = getStorePath();
+  const tmpPath = `${storePath}.tmp`;
+  fs.writeFileSync(tmpPath, JSON.stringify(data, null, 2), 'utf8');
+  fs.renameSync(tmpPath, storePath);
+}
+
+// ============================================================================
+// PUBLIC REPOSITORY OPERATIONS (Auto-routes Supabase vs Local Pilot Mode)
+// ============================================================================
+export async function getDashboardState(): Promise<{
+  mode: 'supabase' | 'local';
+  venues: Venue[];
+  mediaAssets: MediaAsset[];
+  playlists: Playlist[];
+  screens: Screen[];
+  schedules: ScreenSchedule[];
+}> {
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const [venuesRes, mediaRes, playlistsRes, itemsRes, screensRes, schedRes] =
+      await Promise.all([
+        sb.from('venues').select('*').order('created_at', { ascending: true }),
+        sb.from('media_assets').select('*').order('created_at', { ascending: false }),
+        sb.from('playlists').select('*').order('updated_at', { ascending: false }),
+        sb.from('playlist_items').select('*').order('sort_order', { ascending: true }),
+        sb.from('screens').select('*').eq('status', 'paired').order('created_at', { ascending: true }),
+        sb.from('screen_schedules').select('*').order('priority', { ascending: false }),
+      ]);
+
+    const itemsByPl = new Map<string, PlaylistItem[]>();
+    for (const row of itemsRes.data ?? []) {
+      const list = itemsByPl.get(row.playlist_id) ?? [];
+      list.push({
+        id: row.id,
+        playlistId: row.playlist_id,
+        mediaId: row.media_id,
+        sortOrder: row.sort_order,
+        durationSec: row.duration_sec,
+      });
+      itemsByPl.set(row.playlist_id, list);
+    }
+
+    return {
+      mode: 'supabase',
+      venues: (venuesRes.data ?? []).map((v) => ({
+        id: v.id,
+        orgId: v.org_id,
+        name: v.name,
+        timezone: v.timezone,
+        address: v.address,
+        phone: v.phone,
+        createdAt: v.created_at,
+      })),
+      mediaAssets: (mediaRes.data ?? []).map((m) => ({
+        id: m.id,
+        orgId: m.org_id,
+        venueId: m.venue_id,
+        title: m.title,
+        mediaType: m.media_type,
+        mimeType: m.mime_type,
+        r2Key: m.r2_key,
+        publicUrl: m.public_url,
+        sha256: m.sha256,
+        fileSizeBytes: Number(m.file_size_bytes),
+        durationSec: m.duration_sec,
+        width: m.width,
+        height: m.height,
+        createdAt: m.created_at,
+      })),
+      playlists: (playlistsRes.data ?? []).map((p) => ({
+        id: p.id,
+        orgId: p.org_id,
+        venueId: p.venue_id,
+        name: p.name,
+        description: p.description,
+        items: itemsByPl.get(p.id) ?? [],
+        updatedAt: p.updated_at,
+      })),
+      screens: (screensRes.data ?? []).map((s) => ({
+        id: s.id,
+        orgId: s.org_id,
+        venueId: s.venue_id,
+        name: s.name,
+        deviceUuid: s.device_uuid,
+        pairingCode: s.pairing_code,
+        pairingExpiresAt: s.pairing_expires_at,
+        status: s.status,
+        orientationDeg: s.orientation_deg as OrientationDeg,
+        muted: s.muted,
+        defaultPlaylistId: s.default_playlist_id,
+        manifestVersion: s.manifest_version,
+        appVersion: s.app_version,
+        lastSeenAt: s.last_seen_at,
+        lastPlayingTitle: s.last_playing_title,
+        freeStorageMb: s.free_storage_mb,
+        updatedAt: s.updated_at,
+      })),
+      schedules: (schedRes.data ?? []).map((sc) => ({
+        id: sc.id,
+        screenId: sc.screen_id,
+        playlistId: sc.playlist_id,
+        name: sc.name,
+        daysOfWeek: sc.days_of_week,
+        startTime: String(sc.start_time).slice(0, 5),
+        endTime: String(sc.end_time).slice(0, 5),
+        priority: sc.priority,
+        enabled: sc.enabled,
+      })),
+    };
+  }
+
+  const data = readLocalStore();
+  return {
+    mode: 'local',
+    venues: data.venues,
+    mediaAssets: data.mediaAssets,
+    playlists: data.playlists,
+    screens: data.screens.filter((s) => s.status !== 'pending'),
+    schedules: data.schedules,
+  };
+}
+
+export async function createVenue(input: {
+  name: string;
+  timezone: string;
+  address?: string;
+  phone?: string;
+}): Promise<Venue> {
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { data, error } = await sb
+      .from('venues')
+      .insert({
+        org_id: DEFAULT_ORG_ID,
+        name: input.name,
+        timezone: input.timezone || 'America/Toronto',
+        address: input.address || null,
+        phone: input.phone || null,
+      })
+      .select()
+      .single();
+    if (error) throw error;
+    return {
+      id: data.id,
+      orgId: data.org_id,
+      name: data.name,
+      timezone: data.timezone,
+      address: data.address,
+      phone: data.phone,
+      createdAt: data.created_at,
+    };
+  }
+
+  const store = readLocalStore();
+  const venue: Venue = {
+    id: crypto.randomUUID(),
+    orgId: DEFAULT_ORG_ID,
+    name: input.name.trim(),
+    timezone: input.timezone || 'America/Toronto',
+    address: input.address?.trim() || null,
+    phone: input.phone?.trim() || null,
+    createdAt: new Date().toISOString(),
+  };
+  store.venues.push(venue);
+  saveLocalStore(store);
+  return venue;
+}
+
+export async function registerMediaAsset(
+  input: Omit<MediaAsset, 'id' | 'orgId' | 'createdAt'>
+): Promise<MediaAsset> {
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { data, error } = await sb
+      .from('media_assets')
+      .insert({
+        org_id: DEFAULT_ORG_ID,
+        venue_id: input.venueId ?? null,
+        title: input.title,
+        media_type: input.mediaType,
+        mime_type: input.mimeType,
+        r2_key: input.r2Key,
+        public_url: input.publicUrl,
+        sha256: input.sha256,
+        file_size_bytes: input.fileSizeBytes,
+        duration_sec: input.durationSec,
+        width: input.width ?? null,
+        height: input.height ?? null,
+      })
+      .select()
+      .single();
+    if (error) throw error;
+    return {
+      id: data.id,
+      orgId: data.org_id,
+      venueId: data.venue_id,
+      title: data.title,
+      mediaType: data.media_type,
+      mimeType: data.mime_type,
+      r2Key: data.r2_key,
+      publicUrl: data.public_url,
+      sha256: data.sha256,
+      fileSizeBytes: Number(data.file_size_bytes),
+      durationSec: data.duration_sec,
+      width: data.width,
+      height: data.height,
+      createdAt: data.created_at,
+    };
+  }
+
+  const store = readLocalStore();
+  const asset: MediaAsset = {
+    ...input,
+    id: crypto.randomUUID(),
+    orgId: DEFAULT_ORG_ID,
+    createdAt: new Date().toISOString(),
+  };
+  store.mediaAssets.unshift(asset);
+  saveLocalStore(store);
+  return asset;
+}
+
+export async function deleteMediaAsset(mediaId: string): Promise<{ r2Key: string } | null> {
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { data: existing } = await sb
+      .from('media_assets')
+      .select('r2_key')
+      .eq('id', mediaId)
+      .single();
+    if (!existing) return null;
+    const { error } = await sb.from('media_assets').delete().eq('id', mediaId);
+    if (error) throw error;
+    return { r2Key: existing.r2_key };
+  }
+
+  const store = readLocalStore();
+  const inUse = store.playlists.some((p) => p.items.some((i) => i.mediaId === mediaId));
+  if (inUse) {
+    throw new Error('MEDIA_IN_USE: Video/ảnh đang nằm trong Playlist, vui lòng gỡ khỏi Playlist trước khi xóa.');
+  }
+  const idx = store.mediaAssets.findIndex((m) => m.id === mediaId);
+  if (idx === -1) return null;
+  const [removed] = store.mediaAssets.splice(idx, 1);
+  saveLocalStore(store);
+  return { r2Key: removed.r2Key };
+}
+
+export async function createPlaylist(input: {
+  name: string;
+  description?: string;
+  venueId?: string | null;
+}): Promise<Playlist> {
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { data, error } = await sb
+      .from('playlists')
+      .insert({
+        org_id: DEFAULT_ORG_ID,
+        venue_id: input.venueId ?? null,
+        name: input.name,
+        description: input.description ?? null,
+      })
+      .select()
+      .single();
+    if (error) throw error;
+    return {
+      id: data.id,
+      orgId: data.org_id,
+      venueId: data.venue_id,
+      name: data.name,
+      description: data.description,
+      items: [],
+      updatedAt: data.updated_at,
+    };
+  }
+
+  const store = readLocalStore();
+  const pl: Playlist = {
+    id: crypto.randomUUID(),
+    orgId: DEFAULT_ORG_ID,
+    venueId: input.venueId ?? null,
+    name: input.name.trim(),
+    description: input.description?.trim() || null,
+    items: [],
+    updatedAt: new Date().toISOString(),
+  };
+  store.playlists.unshift(pl);
+  saveLocalStore(store);
+  return pl;
+}
+
+export async function updatePlaylistItems(
+  playlistId: string,
+  items: { mediaId: string; durationSec?: number | null }[]
+): Promise<Playlist> {
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    await sb.from('playlist_items').delete().eq('playlist_id', playlistId);
+    if (items.length > 0) {
+      const { error } = await sb.from('playlist_items').insert(
+        items.map((it, idx) => ({
+          playlist_id: playlistId,
+          media_id: it.mediaId,
+          sort_order: idx,
+          duration_sec: it.durationSec ?? null,
+        }))
+      );
+      if (error) throw error;
+    }
+    const { data: pl } = await sb
+      .from('playlists')
+      .update({ updated_at: new Date().toISOString() })
+      .eq('id', playlistId)
+      .select()
+      .single();
+    const { data: rows } = await sb
+      .from('playlist_items')
+      .select('*')
+      .eq('playlist_id', playlistId)
+      .order('sort_order', { ascending: true });
+    return {
+      id: pl.id,
+      orgId: pl.org_id,
+      venueId: pl.venue_id,
+      name: pl.name,
+      description: pl.description,
+      items: (rows ?? []).map((r) => ({
+        id: r.id,
+        playlistId: r.playlist_id,
+        mediaId: r.media_id,
+        sortOrder: r.sort_order,
+        durationSec: r.duration_sec,
+      })),
+      updatedAt: pl.updated_at,
+    };
+  }
+
+  const store = readLocalStore();
+  const pl = store.playlists.find((p) => p.id === playlistId);
+  if (!pl) throw new Error('Playlist not found');
+  pl.items = items.map((it, idx) => ({
+    id: crypto.randomUUID(),
+    playlistId,
+    mediaId: it.mediaId,
+    sortOrder: idx,
+    durationSec: it.durationSec ?? null,
+  }));
+  pl.updatedAt = new Date().toISOString();
+
+  // Bump manifestVersion on every screen referencing this playlist
+  const affectedIds = new Set(
+    store.schedules.filter((sc) => sc.playlistId === playlistId).map((sc) => sc.screenId)
+  );
+  for (const s of store.screens) {
+    if (s.defaultPlaylistId === playlistId || affectedIds.has(s.id)) {
+      s.manifestVersion += 1;
+      s.updatedAt = pl.updatedAt;
+    }
+  }
+  saveLocalStore(store);
+  return pl;
+}
+
+// ============================================================================
+// DEVICE PAIRING, SYNC & HEARTBEAT
+// ============================================================================
+export async function registerPendingDevice(params: {
+  deviceUuid: string;
+  appVersion?: string;
+}): Promise<{ pairingCode: string; expiresAt: string; status: 'pending' | 'paired' }> {
+  const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
+  const pairingCode = generatePairingCode();
+
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { data: existing } = await sb
+      .from('screens')
+      .select('*')
+      .eq('device_uuid', params.deviceUuid)
+      .maybeSingle();
+
+    if (existing && existing.status === 'paired') {
+      return { pairingCode: '', expiresAt, status: 'paired' };
+    }
+    if (existing) {
+      await sb
+        .from('screens')
+        .update({
+          pairing_code: pairingCode,
+          pairing_expires_at: expiresAt,
+          app_version: params.appVersion ?? null,
+        })
+        .eq('id', existing.id);
+      return { pairingCode, expiresAt, status: 'pending' };
+    }
+    await sb.from('screens').insert({
+      device_uuid: params.deviceUuid,
+      pairing_code: pairingCode,
+      pairing_expires_at: expiresAt,
+      status: 'pending',
+      app_version: params.appVersion ?? null,
+    });
+    return { pairingCode, expiresAt, status: 'pending' };
+  }
+
+  const store = readLocalStore();
+  const existing = store.screens.find((s) => s.deviceUuid === params.deviceUuid);
+  const now = new Date().toISOString();
+  if (existing && existing.status === 'paired') {
+    return { pairingCode: '', expiresAt, status: 'paired' };
+  }
+  if (existing) {
+    existing.pairingCode = pairingCode;
+    existing.pairingExpiresAt = expiresAt;
+    existing.appVersion = params.appVersion ?? existing.appVersion;
+    existing.updatedAt = now;
+  } else {
+    store.screens.push({
+      id: crypto.randomUUID(),
+      orgId: null,
+      venueId: null,
+      name: 'Unclaimed TV',
+      deviceUuid: params.deviceUuid,
+      pairingCode,
+      pairingExpiresAt: expiresAt,
+      deviceTokenHash: null,
+      pendingPlainToken: null,
+      status: 'pending',
+      orientationDeg: 0,
+      muted: false,
+      defaultPlaylistId: null,
+      manifestVersion: 1,
+      appVersion: params.appVersion ?? '1.0.0',
+      lastSeenAt: now,
+      updatedAt: now,
+    });
+  }
+  saveLocalStore(store);
+  return { pairingCode, expiresAt, status: 'pending' };
+}
+
+export async function claimScreenByCode(params: {
+  pairingCode: string;
+  venueId: string;
+  name: string;
+  orientationDeg: OrientationDeg;
+  defaultPlaylistId?: string | null;
+  muted?: boolean;
+}): Promise<{ screen: Screen; deviceToken: string }> {
+  const code = normalizePairingCode(params.pairingCode);
+  const plainToken = generateDeviceToken();
+  const tokenHash = hashToken(plainToken);
+  const now = new Date().toISOString();
+
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { data: scr, error } = await sb
+      .from('screens')
+      .select('*')
+      .eq('pairing_code', code)
+      .eq('status', 'pending')
+      .single();
+    if (error || !scr) {
+      throw new Error('Mã ghép không tồn tại hoặc đã hết hạn (15 phút).');
+    }
+    if (scr.pairing_expires_at && new Date(scr.pairing_expires_at).getTime() < Date.now()) {
+      throw new Error('Mã ghép đã hết hạn. Vui lòng bấm làm mới mã trên TV.');
+    }
+    const { data: updated, error: upErr } = await sb
+      .from('screens')
+      .update({
+        org_id: DEFAULT_ORG_ID,
+        venue_id: params.venueId,
+        name: params.name.trim(),
+        orientation_deg: params.orientationDeg,
+        muted: params.muted ?? false,
+        default_playlist_id: params.defaultPlaylistId ?? null,
+        status: 'paired',
+        device_token_hash: tokenHash,
+        pending_plain_token: plainToken,
+        pairing_code: null,
+        pairing_expires_at: null,
+        manifest_version: (scr.manifest_version ?? 1) + 1,
+        updated_at: now,
+      })
+      .eq('id', scr.id)
+      .select()
+      .single();
+    if (upErr) throw upErr;
+    return {
+      deviceToken: plainToken,
+      screen: {
+        id: updated.id,
+        orgId: updated.org_id,
+        venueId: updated.venue_id,
+        name: updated.name,
+        deviceUuid: updated.device_uuid,
+        status: updated.status,
+        orientationDeg: updated.orientation_deg,
+        muted: updated.muted,
+        defaultPlaylistId: updated.default_playlist_id,
+        manifestVersion: updated.manifest_version,
+        updatedAt: updated.updated_at,
+      },
+    };
+  }
+
+  const store = readLocalStore();
+  const scr = store.screens.find((s) => s.pairingCode === code && s.status === 'pending');
+  if (!scr) {
+    throw new Error('Mã ghép không tồn tại hoặc đã hết hạn.');
+  }
+  if (scr.pairingExpiresAt && new Date(scr.pairingExpiresAt).getTime() < Date.now()) {
+    throw new Error('Mã ghép đã hết hạn. Vui lòng bấm làm mới mã trên TV.');
+  }
+  scr.orgId = DEFAULT_ORG_ID;
+  scr.venueId = params.venueId;
+  scr.name = params.name.trim();
+  scr.orientationDeg = params.orientationDeg;
+  scr.muted = params.muted ?? false;
+  scr.defaultPlaylistId = params.defaultPlaylistId ?? null;
+  scr.status = 'paired';
+  scr.deviceTokenHash = tokenHash;
+  scr.pendingPlainToken = plainToken;
+  scr.pairingCode = null;
+  scr.pairingExpiresAt = null;
+  scr.manifestVersion += 1;
+  scr.updatedAt = now;
+  saveLocalStore(store);
+  return { screen: scr, deviceToken: plainToken };
+}
+
+export async function pollDeviceClaimStatus(deviceUuid: string): Promise<{
+  status: 'pending' | 'paired' | 'unknown';
+  screenId?: string;
+  deviceToken?: string;
+}> {
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { data: scr } = await sb
+      .from('screens')
+      .select('id, status, pending_plain_token')
+      .eq('device_uuid', deviceUuid)
+      .maybeSingle();
+    if (!scr) return { status: 'unknown' };
+    if (scr.status === 'paired' && scr.pending_plain_token) {
+      const tok = scr.pending_plain_token as string;
+      await sb
+        .from('screens')
+        .update({ pending_plain_token: null })
+        .eq('id', scr.id);
+      return { status: 'paired', screenId: scr.id, deviceToken: tok };
+    }
+    return { status: scr.status === 'paired' ? 'paired' : 'pending', screenId: scr.id };
+  }
+
+  const store = readLocalStore();
+  const scr = store.screens.find((s) => s.deviceUuid === deviceUuid);
+  if (!scr) return { status: 'unknown' };
+  if (scr.status === 'paired' && scr.pendingPlainToken) {
+    const tok = scr.pendingPlainToken;
+    scr.pendingPlainToken = null; // Consume one-time delivery securely
+    saveLocalStore(store);
+    return { status: 'paired', screenId: scr.id, deviceToken: tok };
+  }
+  return { status: scr.status === 'paired' ? 'paired' : 'pending', screenId: scr.id };
+}
+
+export async function updateScreenSettings(
+  screenId: string,
+  patch: {
+    name?: string;
+    venueId?: string;
+    orientationDeg?: OrientationDeg;
+    muted?: boolean;
+    defaultPlaylistId?: string | null;
+    forceBump?: boolean;
+  }
+): Promise<Screen> {
+  const now = new Date().toISOString();
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { data: cur } = await sb.from('screens').select('*').eq('id', screenId).single();
+    if (!cur) throw new Error('Screen not found');
+    const { data, error } = await sb
+      .from('screens')
+      .update({
+        name: patch.name ?? cur.name,
+        venue_id: patch.venueId ?? cur.venue_id,
+        orientation_deg: patch.orientationDeg ?? cur.orientation_deg,
+        muted: patch.muted ?? cur.muted,
+        default_playlist_id:
+          patch.defaultPlaylistId !== undefined ? patch.defaultPlaylistId : cur.default_playlist_id,
+        manifest_version: cur.manifest_version + 1,
+        updated_at: now,
+      })
+      .eq('id', screenId)
+      .select()
+      .single();
+    if (error) throw error;
+    return {
+      id: data.id,
+      orgId: data.org_id,
+      venueId: data.venue_id,
+      name: data.name,
+      deviceUuid: data.device_uuid,
+      status: data.status,
+      orientationDeg: data.orientation_deg,
+      muted: data.muted,
+      defaultPlaylistId: data.default_playlist_id,
+      manifestVersion: data.manifest_version,
+      lastSeenAt: data.last_seen_at,
+      lastPlayingTitle: data.last_playing_title,
+      freeStorageMb: data.free_storage_mb,
+      updatedAt: data.updated_at,
+    };
+  }
+
+  const store = readLocalStore();
+  const scr = store.screens.find((s) => s.id === screenId);
+  if (!scr) throw new Error('Screen not found');
+  if (patch.name !== undefined) scr.name = patch.name.trim();
+  if (patch.venueId !== undefined) scr.venueId = patch.venueId;
+  if (patch.orientationDeg !== undefined) scr.orientationDeg = patch.orientationDeg;
+  if (patch.muted !== undefined) scr.muted = patch.muted;
+  if (patch.defaultPlaylistId !== undefined) scr.defaultPlaylistId = patch.defaultPlaylistId;
+  scr.manifestVersion += 1;
+  scr.updatedAt = now;
+  saveLocalStore(store);
+  return scr;
+}
+
+export async function createScreenSchedule(
+  input: Omit<ScreenSchedule, 'id'>
+): Promise<ScreenSchedule> {
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { data, error } = await sb
+      .from('screen_schedules')
+      .insert({
+        screen_id: input.screenId,
+        playlist_id: input.playlistId,
+        name: input.name,
+        days_of_week: input.daysOfWeek,
+        start_time: input.startTime,
+        end_time: input.endTime,
+        priority: input.priority,
+        enabled: input.enabled,
+      })
+      .select()
+      .single();
+    if (error) throw error;
+    return {
+      id: data.id,
+      screenId: data.screen_id,
+      playlistId: data.playlist_id,
+      name: data.name,
+      daysOfWeek: data.days_of_week,
+      startTime: String(data.start_time).slice(0, 5),
+      endTime: String(data.end_time).slice(0, 5),
+      priority: data.priority,
+      enabled: data.enabled,
+    };
+  }
+
+  const store = readLocalStore();
+  const sc: ScreenSchedule = { ...input, id: crypto.randomUUID() };
+  store.schedules.push(sc);
+  const scr = store.screens.find((s) => s.id === input.screenId);
+  if (scr) {
+    scr.manifestVersion += 1;
+    scr.updatedAt = new Date().toISOString();
+  }
+  saveLocalStore(store);
+  return sc;
+}
+
+export async function deleteScreenSchedule(scheduleId: string): Promise<void> {
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    await sb.from('screen_schedules').delete().eq('id', scheduleId);
+    return;
+  }
+  const store = readLocalStore();
+  const idx = store.schedules.findIndex((s) => s.id === scheduleId);
+  if (idx >= 0) {
+    const [removed] = store.schedules.splice(idx, 1);
+    const scr = store.screens.find((s) => s.id === removed.screenId);
+    if (scr) {
+      scr.manifestVersion += 1;
+      scr.updatedAt = new Date().toISOString();
+    }
+    saveLocalStore(store);
+  }
+}
+
+export async function buildDeviceSyncManifest(
+  plainDeviceToken: string,
+  origin: string
+): Promise<{ manifest: DeviceSyncManifest; etag: string } | null> {
+  const tokenHash = hashToken(plainDeviceToken);
+
+  const state = await getDashboardState();
+  const store = isSupabaseConfigured() ? null : readLocalStore();
+  let screen: Screen | undefined;
+
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { data: s } = await sb
+      .from('screens')
+      .select('*')
+      .eq('device_token_hash', tokenHash)
+      .eq('status', 'paired')
+      .maybeSingle();
+    if (!s) return null;
+    screen = {
+      id: s.id,
+      orgId: s.org_id,
+      venueId: s.venue_id,
+      name: s.name,
+      deviceUuid: s.device_uuid,
+      status: s.status,
+      orientationDeg: s.orientation_deg as OrientationDeg,
+      muted: s.muted,
+      defaultPlaylistId: s.default_playlist_id,
+      manifestVersion: s.manifest_version,
+      updatedAt: s.updated_at,
+    };
+  } else if (store) {
+    screen = store.screens.find((s) => s.deviceTokenHash === tokenHash && s.status === 'paired');
+  }
+
+  if (!screen) return null;
+
+  const venue = state.venues.find((v) => v.id === screen!.venueId);
+  const screenSchedules = state.schedules.filter((sc) => sc.screenId === screen!.id);
+
+  // Collect all referenced playlists (default + scheduled)
+  const playlistIds = new Set<string>();
+  if (screen.defaultPlaylistId) playlistIds.add(screen.defaultPlaylistId);
+  for (const sc of screenSchedules) {
+    if (sc.enabled) playlistIds.add(sc.playlistId);
+  }
+
+  const playlists = state.playlists
+    .filter((p) => playlistIds.has(p.id))
+    .map((p) => ({
+      id: p.id,
+      name: p.name,
+      items: p.items
+        .slice()
+        .sort((a, b) => a.sortOrder - b.sortOrder)
+        .map((it) => {
+          const media = state.mediaAssets.find((m) => m.id === it.mediaId);
+          return {
+            mediaId: it.mediaId,
+            durationSec: it.durationSec ?? media?.durationSec ?? 10,
+            sortOrder: it.sortOrder,
+          };
+        }),
+    }));
+
+  const mediaIds = new Set<string>();
+  for (const p of playlists) {
+    for (const it of p.items) mediaIds.add(it.mediaId);
+  }
+
+  const media = state.mediaAssets
+    .filter((m) => mediaIds.has(m.id))
+    .map((m) => ({
+      id: m.id,
+      title: m.title,
+      mediaType: m.mediaType,
+      mimeType: m.mimeType,
+      url: m.publicUrl.startsWith('http') ? m.publicUrl : `${origin}${m.publicUrl}`,
+      sha256: m.sha256,
+      fileSizeBytes: m.fileSizeBytes,
+      durationSec: m.durationSec,
+    }));
+
+  const manifest: DeviceSyncManifest = {
+    screenId: screen.id,
+    screenName: screen.name,
+    venueName: venue?.name ?? 'TYM Screen',
+    timezone: venue?.timezone ?? 'America/Toronto',
+    manifestVersion: screen.manifestVersion,
+    orientationDeg: screen.orientationDeg,
+    muted: screen.muted,
+    defaultPlaylistId: screen.defaultPlaylistId ?? null,
+    playlists,
+    schedules: screenSchedules.map((sc) => ({
+      id: sc.id,
+      name: sc.name,
+      playlistId: sc.playlistId,
+      daysOfWeek: sc.daysOfWeek,
+      startTime: sc.startTime,
+      endTime: sc.endTime,
+      priority: sc.priority,
+      enabled: sc.enabled,
+    })),
+    media,
+    serverTimeIso: new Date().toISOString(),
+  };
+
+  const etag = `W/"${screen.id}-v${screen.manifestVersion}"`;
+  return { manifest, etag };
+}
+
+export async function recordDeviceHeartbeat(
+  plainDeviceToken: string,
+  payload: HeartbeatPayload
+): Promise<boolean> {
+  const tokenHash = hashToken(plainDeviceToken);
+  const now = new Date().toISOString();
+
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { data: scr } = await sb
+      .from('screens')
+      .select('id')
+      .eq('device_token_hash', tokenHash)
+      .maybeSingle();
+    if (!scr) return false;
+    await sb
+      .from('screens')
+      .update({
+        last_seen_at: now,
+        last_playing_title: payload.playingTitle ?? null,
+        free_storage_mb: payload.freeStorageMb ?? null,
+        app_version: payload.appVersion ?? null,
+      })
+      .eq('id', scr.id);
+    await sb.from('device_heartbeats').insert({
+      screen_id: scr.id,
+      playing_media_id: payload.playingMediaId ?? null,
+      playing_title: payload.playingTitle ?? null,
+      manifest_version: payload.manifestVersion ?? null,
+      cache_files_count: payload.cacheFilesCount ?? null,
+      free_storage_mb: payload.freeStorageMb ?? null,
+      is_offline_cache_ready: payload.isOfflineCacheReady ?? true,
+      app_version: payload.appVersion ?? null,
+    });
+    return true;
+  }
+
+  const store = readLocalStore();
+  const scr = store.screens.find((s) => s.deviceTokenHash === tokenHash);
+  if (!scr) return false;
+  scr.lastSeenAt = now;
+  if (payload.playingTitle !== undefined) scr.lastPlayingTitle = payload.playingTitle;
+  if (payload.freeStorageMb !== undefined) scr.freeStorageMb = payload.freeStorageMb;
+  if (payload.cacheFilesCount !== undefined) scr.cacheFilesCount = payload.cacheFilesCount;
+  if (payload.appVersion !== undefined) scr.appVersion = payload.appVersion;
+  saveLocalStore(store);
+  return true;
+}

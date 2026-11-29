@@ -1,0 +1,10 @@
+<resources>
+    <style name="Theme.TYMScreen" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowBackground">#050608</item>
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="colorPrimary">#D4A853</item>
+        <item name="colorPrimaryDark">#050608</item>
+        <item name="colorAccent">#D4A853</item>
+    </style>
+</resources>
