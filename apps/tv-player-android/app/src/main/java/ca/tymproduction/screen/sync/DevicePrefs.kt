@@ -44,6 +44,12 @@ class DevicePrefs(private val context: Context) {
         prefs.edit().putString(KEY_LAST_ETAG, etag).apply()
     }
 
+    fun getLastPromptedOtaAt(): String? = prefs.getString(KEY_LAST_PROMPTED_OTA_AT, null)
+
+    fun setLastPromptedOtaAt(timestampIso: String?) {
+        prefs.edit().putString(KEY_LAST_PROMPTED_OTA_AT, timestampIso).apply()
+    }
+
     fun saveManifest(manifest: DeviceSyncManifest) {
         val tmp = File(context.filesDir, "cached_manifest.json.tmp")
         tmp.writeText(json.encodeToString(manifest))
@@ -71,5 +77,6 @@ class DevicePrefs(private val context: Context) {
         private const val KEY_SERVER_URL = "server_base_url"
         private const val KEY_DEVICE_TOKEN = "device_token"
         private const val KEY_LAST_ETAG = "last_etag"
+        private const val KEY_LAST_PROMPTED_OTA_AT = "last_prompted_ota_at"
     }
 }

@@ -16,6 +16,7 @@ import type {
   Venue,
 } from './types';
 import { getLocalMediaDir, resolveSafeLocalMediaPath } from './r2';
+import { compareSemver, getLatestAppRelease } from './app-release';
 
 const DEFAULT_ORG_ID = '11111111-1111-4111-8111-111111111111';
 const DEFAULT_VENUE_ID = '22222222-2222-4222-8222-222222222222';
@@ -349,6 +350,8 @@ export async function getDashboardState(): Promise<{
         activeHours: (s.active_hours as ActiveHoursConfig | null) ?? null,
         manifestVersion: s.manifest_version,
         appVersion: s.app_version,
+        otaPromptAt: s.ota_prompt_at ?? null,
+        otaReadyVersion: s.ota_ready_version ?? null,
         lastSeenAt: s.last_seen_at,
         lastPlayingTitle: s.last_playing_title,
         freeStorageMb: s.free_storage_mb,
@@ -836,6 +839,7 @@ export async function updateScreenSettings(
     muted?: boolean;
     defaultPlaylistId?: string | null;
     activeHours?: ActiveHoursConfig | null;
+    triggerOtaPrompt?: boolean;
     forceBump?: boolean;
   }
 ): Promise<Screen> {
@@ -855,6 +859,7 @@ export async function updateScreenSettings(
           patch.defaultPlaylistId !== undefined ? patch.defaultPlaylistId : cur.default_playlist_id,
         active_hours:
           patch.activeHours !== undefined ? patch.activeHours : (cur.active_hours ?? null),
+        ota_prompt_at: patch.triggerOtaPrompt ? now : (cur.ota_prompt_at ?? null),
         manifest_version: cur.manifest_version + 1,
         updated_at: now,
       })
@@ -874,6 +879,9 @@ export async function updateScreenSettings(
       defaultPlaylistId: data.default_playlist_id,
       activeHours: (data.active_hours as ActiveHoursConfig | null) ?? null,
       manifestVersion: data.manifest_version,
+      appVersion: data.app_version ?? null,
+      otaPromptAt: data.ota_prompt_at ?? null,
+      otaReadyVersion: data.ota_ready_version ?? null,
       lastSeenAt: data.last_seen_at,
       lastPlayingTitle: data.last_playing_title,
       freeStorageMb: data.free_storage_mb,
@@ -891,6 +899,7 @@ export async function updateScreenSettings(
   if (patch.muted !== undefined) scr.muted = patch.muted;
   if (patch.defaultPlaylistId !== undefined) scr.defaultPlaylistId = patch.defaultPlaylistId;
   if (patch.activeHours !== undefined) scr.activeHours = patch.activeHours;
+  if (patch.triggerOtaPrompt) scr.otaPromptAt = now;
   scr.manifestVersion += 1;
   scr.updatedAt = now;
   saveLocalStore(store);
@@ -992,6 +1001,8 @@ export async function buildDeviceSyncManifest(
       defaultPlaylistId: s.default_playlist_id,
       activeHours: (s.active_hours as ActiveHoursConfig | null) ?? null,
       manifestVersion: s.manifest_version,
+      otaPromptAt: s.ota_prompt_at ?? null,
+      otaReadyVersion: s.ota_ready_version ?? null,
       updatedAt: s.updated_at,
     };
   } else if (store) {
@@ -1046,6 +1057,8 @@ export async function buildDeviceSyncManifest(
       durationSec: m.durationSec,
     }));
 
+  const latestRelease = getLatestAppRelease();
+
   const manifest: DeviceSyncManifest = {
     screenId: screen.id,
     screenName: screen.name,
@@ -1056,6 +1069,15 @@ export async function buildDeviceSyncManifest(
     muted: screen.muted,
     defaultPlaylistId: screen.defaultPlaylistId ?? null,
     activeHours: screen.activeHours ?? null,
+    appUpdate: {
+      versionName: latestRelease.versionName,
+      versionCode: latestRelease.versionCode,
+      apkUrl: latestRelease.apkUrl,
+      sha256: latestRelease.sha256 || null,
+      fileSizeBytes: latestRelease.fileSizeBytes,
+      releaseNotes: latestRelease.releaseNotes,
+      promptRequestedAt: screen.otaPromptAt ?? null,
+    },
     playlists,
     schedules: screenSchedules.map((sc) => ({
       id: sc.id,
@@ -1071,7 +1093,8 @@ export async function buildDeviceSyncManifest(
     serverTimeIso: new Date().toISOString(),
   };
 
-  const etag = `W/"${screen.id}-v${screen.manifestVersion}"`;
+  // Include latest app versionCode in ETag so new APK releases trigger automatic background pre-download
+  const etag = `W/"${screen.id}-v${screen.manifestVersion}-app${latestRelease.versionCode}"`;
   return { manifest, etag };
 }
 
@@ -1081,6 +1104,11 @@ export async function recordDeviceHeartbeat(
 ): Promise<boolean> {
   const tokenHash = hashToken(plainDeviceToken);
   const now = new Date().toISOString();
+  const latestRelease = getLatestAppRelease();
+  const caughtUp =
+    payload.appVersion &&
+    compareSemver(payload.appVersion, latestRelease.versionName) >= 0;
+  const normalizedOtaReady = caughtUp ? null : (payload.otaReadyVersion ?? null);
 
   const sb = getSupabaseAdmin();
   if (sb) {
@@ -1098,6 +1126,7 @@ export async function recordDeviceHeartbeat(
         free_storage_mb: payload.freeStorageMb ?? null,
         cache_files_count: payload.cacheFilesCount ?? null,
         app_version: payload.appVersion ?? null,
+        ota_ready_version: normalizedOtaReady,
       })
       .eq('id', scr.id);
     await sb.from('device_heartbeats').insert({
@@ -1121,6 +1150,9 @@ export async function recordDeviceHeartbeat(
   if (payload.freeStorageMb !== undefined) scr.freeStorageMb = payload.freeStorageMb;
   if (payload.cacheFilesCount !== undefined) scr.cacheFilesCount = payload.cacheFilesCount;
   if (payload.appVersion !== undefined) scr.appVersion = payload.appVersion;
+  if (payload.otaReadyVersion !== undefined || caughtUp) {
+    scr.otaReadyVersion = normalizedOtaReady;
+  }
   saveLocalStore(store);
   return true;
 }

@@ -1,25 +1,33 @@
 package ca.tymproduction.screen
 
 import android.app.AlertDialog
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.text.InputType
 import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
+import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.FileProvider
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
+import ca.tymproduction.screen.model.AppUpdateInfo
 import ca.tymproduction.screen.model.DeviceSyncManifest
 import ca.tymproduction.screen.model.HeartbeatPayload
 import ca.tymproduction.screen.player.RotatedTexturePlayerView
 import ca.tymproduction.screen.sync.ApiClient
 import ca.tymproduction.screen.sync.DevicePrefs
 import ca.tymproduction.screen.sync.OfflineCacheManager
+import ca.tymproduction.screen.sync.OtaUpdateManager
 import ca.tymproduction.screen.sync.ScheduleResolver
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -42,11 +50,15 @@ class MainActivity : AppCompatActivity() {
     private lateinit var prefs: DevicePrefs
     private lateinit var apiClient: ApiClient
     private lateinit var cacheManager: OfflineCacheManager
+    private lateinit var otaManager: OtaUpdateManager
 
     private var currentManifest: DeviceSyncManifest? = null
     private var activePlaylistId: String? = null
     private var currentlyPlaying: RotatedTexturePlayerView.PlayableEntry? = null
     private var isBlackoutMode: Boolean = false
+    private var readyOtaVersion: String? = null
+    private var pendingInstallApk: File? = null
+    private var pendingInstallUpdate: AppUpdateInfo? = null
     private var loopJob: Job? = null
     private var scheduleTickJob: Job? = null
 
@@ -67,6 +79,10 @@ class MainActivity : AppCompatActivity() {
         prefs = DevicePrefs(this)
         apiClient = ApiClient()
         cacheManager = OfflineCacheManager(File(filesDir, "media_cache"), apiClient.httpClient)
+        otaManager = OtaUpdateManager(File(filesDir, "ota_updates"), apiClient.httpClient)
+        lifecycleScope.launch(Dispatchers.IO) {
+            otaManager.cleanupObsoleteApks(BuildConfig.VERSION_CODE)
+        }
 
         playerView.onNowPlayingChanged = { entry ->
             currentlyPlaying = entry
@@ -100,6 +116,15 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         enableImmersiveFullscreen()
         playerView.resumePlayback()
+
+        // If user just returned from Settings after granting "Install Unknown Apps", resume install immediately
+        val apk = pendingInstallApk
+        val upd = pendingInstallUpdate
+        if (apk != null && upd != null && canInstallPackages()) {
+            pendingInstallApk = null
+            pendingInstallUpdate = null
+            startApkInstallIntent(apk, upd)
+        }
     }
 
     override fun onPause() {
@@ -270,6 +295,9 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        // Silently pre-download newer APK in background & honor remote 1-click update prompt
+        handleAppUpdate(currentManifest?.appUpdate, forcePrompt = false)
+
         // Send lightweight heartbeat telemetry
         val hb = HeartbeatPayload(
             playingMediaId = if (isBlackoutMode) null else currentlyPlaying?.mediaId,
@@ -283,9 +311,116 @@ class MainActivity : AppCompatActivity() {
             freeStorageMb = cacheManager.getFreeStorageMb(),
             isOfflineCacheReady = cacheManager.countCachedFiles() > 0,
             appVersion = BuildConfig.VERSION_NAME,
+            otaReadyVersion = readyOtaVersion,
         )
         withContext(Dispatchers.IO) {
             apiClient.sendHeartbeat(baseUrl, token, hb)
+        }
+    }
+
+    private suspend fun handleAppUpdate(update: AppUpdateInfo?, forcePrompt: Boolean) {
+        if (!otaManager.isUpdateAvailable(BuildConfig.VERSION_CODE, update)) {
+            readyOtaVersion = null
+            return
+        }
+        val targetUpdate = update!!
+        val verifiedApk = withContext(Dispatchers.IO) {
+            otaManager.ensureDownloaded(targetUpdate)
+        } ?: return
+
+        readyOtaVersion = targetUpdate.versionName
+
+        val shouldPrompt = forcePrompt || otaManager.shouldPromptNow(
+            currentVersionCode = BuildConfig.VERSION_CODE,
+            update = targetUpdate,
+            lastPromptedAt = prefs.getLastPromptedOtaAt(),
+        )
+        if (shouldPrompt) {
+            if (!targetUpdate.promptRequestedAt.isNullOrBlank()) {
+                prefs.setLastPromptedOtaAt(targetUpdate.promptRequestedAt)
+            }
+            withContext(Dispatchers.Main) {
+                launchApkInstaller(verifiedApk, targetUpdate)
+            }
+        }
+    }
+
+    private fun canInstallPackages(): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            packageManager.canRequestPackageInstalls()
+        } else {
+            true
+        }
+    }
+
+    private fun launchApkInstaller(apkFile: File, update: AppUpdateInfo) {
+        if (isFinishing || isDestroyed) return
+        if (isBlackoutMode) {
+            setWindowBrightness(WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE)
+        }
+
+        if (!canInstallPackages()) {
+            pendingInstallApk = apkFile
+            pendingInstallUpdate = update
+            AlertDialog.Builder(this)
+                .setTitle("Cấp quyền tự cập nhật TYM Screen")
+                .setMessage(
+                    "Đã tải sẵn bản mới v${update.versionName}.\n\n" +
+                        "Chỉ cần bật quyền \"Install unknown apps\" cho TYM Screen 1 lần duy nhất — " +
+                        "từ lần sau bấm OK là cập nhật ngay!"
+                )
+                .setPositiveButton("Mở cài đặt quyền") { _, _ ->
+                    openUnknownAppSourcesSettings()
+                }
+                .setNegativeButton("Để sau") { _, _ ->
+                    pendingInstallApk = null
+                    pendingInstallUpdate = null
+                }
+                .show()
+            return
+        }
+
+        startApkInstallIntent(apkFile, update)
+    }
+
+    private fun openUnknownAppSourcesSettings() {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val intent = Intent(
+                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:$packageName")
+                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                startActivity(intent)
+                return
+            }
+        } catch (_: Exception) {
+            // Fallback for Fire OS variants that do not route direct package intent
+        }
+        try {
+            startActivity(
+                Intent(Settings.ACTION_SECURITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        } catch (_: Exception) {
+            showTransientHud("Vào Settings → Device & Software → Developer Options → Install Unknown Apps → Bật TYM Screen")
+        }
+    }
+
+    private fun startApkInstallIntent(apkFile: File, update: AppUpdateInfo) {
+        try {
+            val apkUri = FileProvider.getUriForFile(
+                this,
+                "${packageName}.fileprovider",
+                apkFile
+            )
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(apkUri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            showTransientHud("Mở trình cập nhật TYM Screen v${update.versionName}...")
+            startActivity(intent)
+        } catch (_: Exception) {
+            showTransientHud("Không mở được bộ cài v${update.versionName} — kiểm tra quyền Install Unknown Apps")
         }
     }
 
@@ -391,16 +526,46 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showServerConfigDialog() {
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            val pad = (20 * resources.displayMetrics.density).toInt()
+            setPadding(pad, pad / 2, pad, 0)
+        }
+
         val input = EditText(this).apply {
             inputType = InputType.TYPE_TEXT_VARIATION_URI
             setText(prefs.getServerBaseUrl())
             hint = "https://tym-screen.vercel.app hoặc http://192.168.1.x:3050"
         }
+        container.addView(input)
 
-        AlertDialog.Builder(this)
+        val updateInfo = currentManifest?.appUpdate
+        val hasUpdate = otaManager.isUpdateAvailable(BuildConfig.VERSION_CODE, updateInfo)
+        val versionLine = if (hasUpdate && updateInfo != null) {
+            "Phiên bản hiện tại: v${BuildConfig.VERSION_NAME} → Có bản mới v${updateInfo.versionName}"
+        } else {
+            "Phiên bản hiện tại: v${BuildConfig.VERSION_NAME} (Mới nhất · OTA đã bật)"
+        }
+
+        var dialog: AlertDialog? = null
+        if (hasUpdate && updateInfo != null) {
+            val btnUpdate = Button(this).apply {
+                text = "⬇ Cập nhật ngay lên v${updateInfo.versionName}"
+                setOnClickListener {
+                    dialog?.dismiss()
+                    showTransientHud("Đang kiểm tra bộ cài v${updateInfo.versionName}...")
+                    lifecycleScope.launch {
+                        handleAppUpdate(updateInfo, forcePrompt = true)
+                    }
+                }
+            }
+            container.addView(btnUpdate)
+        }
+
+        dialog = AlertDialog.Builder(this)
             .setTitle("Cấu hình TYM Screen")
-            .setMessage("Nhập địa chỉ máy chủ TYM Screen Studio (Cloud Vercel hoặc LAN nội bộ):")
-            .setView(input)
+            .setMessage("$versionLine\n\nĐịa chỉ máy chủ TYM Screen Studio:")
+            .setView(container)
             .setPositiveButton("Lưu & Đồng bộ") { _, _ ->
                 val newUrl = input.text.toString().trim()
                 if (newUrl.startsWith("http://") || newUrl.startsWith("https://")) {

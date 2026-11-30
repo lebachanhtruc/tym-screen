@@ -28,6 +28,9 @@ import {
   ExternalLink,
   X,
   Moon,
+  Download,
+  ArrowUpCircle,
+  ShieldCheck,
 } from 'lucide-react';
 import type {
   ActiveHoursConfig,
@@ -38,6 +41,11 @@ import type {
   ScreenSchedule,
   Venue,
 } from '@/lib/types';
+import {
+  isAppOutdated,
+  supportsInAppOta,
+  type AppReleaseConfig,
+} from '@/lib/app-release';
 import { isWithinActiveHours, resolveActivePlaylist } from '@/lib/schedule-evaluator';
 import { PairingModal } from './PairingModal';
 import { MediaUploadPanel } from './MediaUploadPanel';
@@ -48,6 +56,7 @@ type TabKey = 'screens' | 'media' | 'playlists' | 'schedules' | 'venues';
 interface DashboardStateResponse {
   mode: 'supabase' | 'local';
   storageMode: 'r2' | 'local';
+  latestAppRelease?: AppReleaseConfig;
   serverTimeIso: string;
   venues: Venue[];
   mediaAssets: MediaAsset[];
@@ -96,6 +105,7 @@ export function StudioDashboard({ onLogout }: { onLogout: () => Promise<void> })
   const [showPairingModal, setShowPairingModal] = useState(false);
   const [previewAsset, setPreviewAsset] = useState<MediaAsset | null>(null);
   const [activeHoursScreen, setActiveHoursScreen] = useState<Screen | null>(null);
+  const [otaGuideScreen, setOtaGuideScreen] = useState<Screen | null>(null);
 
   // Playlist editor state
   const [selectedPlaylistId, setSelectedPlaylistId] = useState<string>('');
@@ -200,6 +210,7 @@ export function StudioDashboard({ onLogout }: { onLogout: () => Promise<void> })
       muted?: boolean;
       defaultPlaylistId?: string | null;
       activeHours?: ActiveHoursConfig | null;
+      triggerOtaPrompt?: boolean;
       forceBump?: boolean;
     },
     successLabel: string
@@ -531,7 +542,7 @@ export function StudioDashboard({ onLogout }: { onLogout: () => Promise<void> })
                 <Tv className="mx-auto mb-3 h-10 w-10 text-zinc-600" />
                 <h2 className="text-base font-bold text-white">Chưa có TV nào được ghép</h2>
                 <p className="mt-1 text-xs text-zinc-400">
-                  Cài file <code>tym-screen-v1.0.0.apk</code> lên TV TCL rồi bấm &ldquo;Ghép TV Mới&rdquo;.
+                  Cài app từ <code>tym-screen.vercel.app/apk</code> lên TV TCL rồi bấm &ldquo;Ghép TV Mới&rdquo;.
                 </p>
               </div>
             ) : (
@@ -552,6 +563,16 @@ export function StudioDashboard({ onLogout }: { onLogout: () => Promise<void> })
                     activeHours: screen.activeHours,
                     timezone: venue?.timezone ?? 'America/Toronto',
                   });
+                  const latestRelease = state.latestAppRelease;
+                  const outdated = latestRelease
+                    ? isAppOutdated(screen.appVersion, latestRelease.versionName)
+                    : false;
+                  const canOta = supportsInAppOta(screen.appVersion);
+                  const otaReady = Boolean(
+                    latestRelease &&
+                      screen.otaReadyVersion &&
+                      screen.otaReadyVersion === latestRelease.versionName
+                  );
 
                   return (
                     <article
@@ -561,7 +582,7 @@ export function StudioDashboard({ onLogout }: { onLogout: () => Promise<void> })
                       {/* Header */}
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <div>
-                          <div className="flex items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
                             <span
                               className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
                                 online
@@ -572,9 +593,36 @@ export function StudioDashboard({ onLogout }: { onLogout: () => Promise<void> })
                               {online ? <Wifi className="h-3 w-3" /> : <WifiOff className="h-3 w-3" />}
                               {online ? 'Online' : 'Offline Cache'}
                             </span>
-                            <span className="rounded-md bg-white/5 px-2 py-0.5 font-mono text-[11px] text-zinc-400">
+                            <span
+                              title="Phiên bản cấu hình đồng bộ (Manifest Version)"
+                              className="rounded-md bg-white/5 px-2 py-0.5 font-mono text-[11px] text-zinc-400"
+                            >
                               v{screen.manifestVersion}
                             </span>
+                            {screen.appVersion && (
+                              <span
+                                title={
+                                  outdated && latestRelease
+                                    ? `TV đang dùng bản v${screen.appVersion} (bản mới nhất: v${latestRelease.versionName})`
+                                    : canOta
+                                      ? `App TV v${screen.appVersion} — Mới nhất · Hỗ trợ tự tải OTA`
+                                      : `App TV v${screen.appVersion}`
+                                }
+                                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-mono text-[10px] font-semibold ${
+                                  outdated
+                                    ? 'border border-amber-400/35 bg-amber-500/15 text-amber-200'
+                                    : 'border border-emerald-500/25 bg-emerald-500/10 text-emerald-300'
+                                }`}
+                              >
+                                {outdated ? (
+                                  <ArrowUpCircle className="h-3 w-3" />
+                                ) : (
+                                  <ShieldCheck className="h-3 w-3" />
+                                )}
+                                App v{screen.appVersion}
+                                {outdated && latestRelease ? ` → v${latestRelease.versionName}` : canOta ? ' · OTA' : ''}
+                              </span>
+                            )}
                             {screen.activeHours?.enabled && (
                               <span
                                 className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
@@ -751,6 +799,51 @@ export function StudioDashboard({ onLogout }: { onLogout: () => Promise<void> })
                             Force Sync
                           </button>
                         </div>
+
+                        {/* OTA Firmware / App Update Banner when TV is behind latest release */}
+                        {outdated && latestRelease && (
+                          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-400/25 bg-amber-500/10 px-3 py-2.5">
+                            <div className="min-w-0 flex-1">
+                              <p className="text-xs font-semibold text-amber-200">
+                                {otaReady
+                                  ? `Đã tải sẵn bản v${latestRelease.versionName} trong TV (SHA-256 OK)`
+                                  : canOta
+                                    ? `Có bản mới v${latestRelease.versionName} · TV đang tự tải ngầm`
+                                    : `Bản v${screen.appVersion} chưa có OTA tự động · Cần lên v${latestRelease.versionName} 1 lần cuối`}
+                              </p>
+                              <p className="mt-0.5 truncate text-[10px] text-amber-200/70">
+                                {screen.otaPromptAt && canOta
+                                  ? `Đã đẩy lệnh cập nhật ${formatRelativeTime(screen.otaPromptAt)} · Bấm OK trên remote để cài`
+                                  : latestRelease.releaseNotes}
+                              </p>
+                            </div>
+                            {canOta ? (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void patchScreen(
+                                    screen.id,
+                                    { triggerOtaPrompt: true },
+                                    `Đã gửi lệnh mở bảng Update v${latestRelease.versionName} trên ${screen.name} — bấm 1 nút OK trên remote!`
+                                  )
+                                }
+                                className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-[#D4A853] px-3 py-1.5 text-xs font-bold text-[#090B0F] transition hover:bg-[#E8C77B]"
+                              >
+                                <Download className="h-3.5 w-3.5" />
+                                Đẩy cài đặt v{latestRelease.versionName}
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setOtaGuideScreen(screen)}
+                                className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-amber-400/40 bg-amber-400/15 px-3 py-1.5 text-xs font-semibold text-amber-100 transition hover:bg-amber-400/25"
+                              >
+                                <Download className="h-3.5 w-3.5" />
+                                Cài lên v{latestRelease.versionName}
+                              </button>
+                            )}
+                          </div>
+                        )}
                       </div>
                     </article>
                   );
@@ -1360,6 +1453,81 @@ export function StudioDashboard({ onLogout }: { onLogout: () => Promise<void> })
             );
           }}
         />
+      )}
+
+      {/* One-time Upgrade Guide Modal for legacy < v1.3.0 TVs */}
+      {otaGuideScreen && state.latestAppRelease && (
+        <div
+          onClick={() => setOtaGuideScreen(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-2xl border border-[#D4A853]/35 bg-[#11151C] p-6 shadow-2xl"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#D4A853]">
+                  Kích hoạt OTA tự tải ngầm
+                </p>
+                <h3 className="mt-1 text-base font-bold text-white">
+                  Nâng {otaGuideScreen.name} lên v{state.latestAppRelease.versionName}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setOtaGuideScreen(null)}
+                className="rounded-lg p-1 text-zinc-400 hover:bg-white/10 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <p className="mt-3 text-xs leading-relaxed text-zinc-300">
+              TV này đang chạy <strong className="text-amber-200">v{otaGuideScreen.appVersion}</strong> (chưa có module tự tải APK ngầm). Chỉ cần cài đè bản{' '}
+              <strong className="text-white">v{state.latestAppRelease.versionName}</strong> qua Downloader đúng{' '}
+              <strong className="text-[#F5DFAC]">1 lần cuối</strong> — từ các bản sau TV sẽ tự tải APK ngầm và bạn chỉ việc bấm nút &ldquo;Đẩy cài đặt&rdquo; ngay từ đây.
+            </p>
+
+            <ol className="mt-4 space-y-2 rounded-xl border border-white/10 bg-[#090B0F] p-3.5 text-xs text-zinc-200">
+              <li>
+                <span className="font-bold text-[#D4A853]">1.</span> Mở app <strong>Downloader</strong> trên TV TCL.
+              </li>
+              <li>
+                <span className="font-bold text-[#D4A853]">2.</span> Nhập đúng link:{' '}
+                <code className="rounded bg-white/10 px-1.5 py-0.5 text-[#F5DFAC]">
+                  tym-screen.vercel.app/apk
+                </code>
+              </li>
+              <li>
+                <span className="font-bold text-[#D4A853]">3.</span> Chọn <strong>Update / Install</strong> đè lên app cũ (giữ nguyên ghép nối, video 4K &amp; lịch ngủ đen).
+              </li>
+            </ol>
+
+            <p className="mt-3 text-[11px] text-zinc-400">
+              Mẹo sau khi lên v{state.latestAppRelease.versionName}: Trong <em>Settings → Device &amp; Software → Developer Options → Install Unknown Apps</em>, bật <strong>ON</strong> cho <strong>TYM Screen</strong> 1 lần để các lần cập nhật sau chỉ cần bấm 1 nút OK.
+            </p>
+
+            <div className="mt-5 flex justify-end gap-2">
+              <a
+                href="/apk"
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3.5 py-2 text-xs font-semibold text-zinc-200 hover:bg-white/10"
+              >
+                <Download className="h-3.5 w-3.5" />
+                Tải APK v{state.latestAppRelease.versionName}
+              </a>
+              <button
+                type="button"
+                onClick={() => setOtaGuideScreen(null)}
+                className="rounded-xl bg-[#D4A853] px-4 py-2 text-xs font-bold text-[#090B0F] hover:bg-[#E8C77B]"
+              >
+                Đã hiểu
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Media Preview Lightbox */}

@@ -15,6 +15,7 @@ export async function PATCH(
       muted?: boolean;
       defaultPlaylistId?: string | null;
       activeHours?: ActiveHoursConfig | null;
+      triggerOtaPrompt?: boolean;
       forceBump?: boolean;
     };
 
@@ -51,6 +52,7 @@ export async function PATCH(
       muted: body.muted,
       defaultPlaylistId: body.defaultPlaylistId,
       activeHours: body.activeHours,
+      triggerOtaPrompt: body.triggerOtaPrompt,
       forceBump: body.forceBump,
     });
     return NextResponse.json({ screen });

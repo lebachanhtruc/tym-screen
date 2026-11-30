@@ -103,6 +103,8 @@ export interface Screen {
   activeHours?: ActiveHoursConfig | null;
   manifestVersion: number;
   appVersion?: string | null;
+  otaPromptAt?: string | null;
+  otaReadyVersion?: string | null;
   lastSeenAt?: string | null;
   lastPlayingTitle?: string | null;
   freeStorageMb?: number | null;
@@ -131,6 +133,16 @@ export interface SyncManifestPlaylist {
   }[];
 }
 
+export interface AppUpdateInfo {
+  versionName: string;
+  versionCode: number;
+  apkUrl: string;
+  sha256?: string | null;
+  fileSizeBytes?: number | null;
+  releaseNotes?: string | null;
+  promptRequestedAt?: string | null;
+}
+
 export interface DeviceSyncManifest {
   screenId: string;
   screenName: string;
@@ -141,6 +153,7 @@ export interface DeviceSyncManifest {
   muted: boolean;
   defaultPlaylistId: string | null;
   activeHours?: ActiveHoursConfig | null;
+  appUpdate?: AppUpdateInfo | null;
   playlists: SyncManifestPlaylist[];
   schedules: {
     id: string;
@@ -164,6 +177,7 @@ export interface HeartbeatPayload {
   freeStorageMb?: number;
   isOfflineCacheReady?: boolean;
   appVersion?: string;
+  otaReadyVersion?: string | null;
 }
 
 export interface LocalStoreData {

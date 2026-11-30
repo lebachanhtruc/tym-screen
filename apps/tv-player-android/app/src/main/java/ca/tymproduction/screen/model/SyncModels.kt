@@ -74,6 +74,17 @@ data class ActiveHoursConfig(
 )
 
 @Serializable
+data class AppUpdateInfo(
+    val versionName: String,
+    val versionCode: Int,
+    val apkUrl: String,
+    val sha256: String? = null,
+    val fileSizeBytes: Long? = null,
+    val releaseNotes: String? = null,
+    val promptRequestedAt: String? = null,
+)
+
+@Serializable
 data class DeviceSyncManifest(
     val screenId: String,
     val screenName: String,
@@ -84,6 +95,7 @@ data class DeviceSyncManifest(
     val muted: Boolean = false,
     val defaultPlaylistId: String? = null,
     val activeHours: ActiveHoursConfig? = null,
+    val appUpdate: AppUpdateInfo? = null,
     val playlists: List<SyncManifestPlaylist> = emptyList(),
     val schedules: List<SyncManifestSchedule> = emptyList(),
     val media: List<SyncManifestMedia> = emptyList(),
@@ -99,4 +111,5 @@ data class HeartbeatPayload(
     val freeStorageMb: Int? = null,
     val isOfflineCacheReady: Boolean = true,
     val appVersion: String? = null,
+    val otaReadyVersion: String? = null,
 )

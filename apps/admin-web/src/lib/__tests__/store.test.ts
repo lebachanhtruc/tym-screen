@@ -120,20 +120,42 @@ describe('TYM Screen Store — End-to-End Pairing, Sync Manifest & Heartbeat', (
     expect(sync2!.etag).not.toBe(etag1);
     expect(sync2!.manifest.schedules.length).toBe(1);
 
-    // 7. TV sends heartbeat telemetry
+    // 7. TV sends heartbeat telemetry including OTA pre-download readiness
     const hbOk = await recordDeviceHeartbeat(claimed.deviceToken, {
       playingTitle: 'Lẩu Thái Tom-Yum 20s',
       manifestVersion: sync2!.manifest.manifestVersion,
       cacheFilesCount: 4,
       freeStorageMb: 4120,
       isOfflineCacheReady: true,
-      appVersion: '1.0.0',
+      appVersion: '1.2.0',
+      otaReadyVersion: '1.3.0',
     });
     expect(hbOk).toBe(true);
+
+    // 8. Admin triggers remote 1-click OTA prompt -> manifest includes appUpdate + promptRequestedAt
+    expect(sync2!.manifest.appUpdate?.versionName).toBe('1.3.0');
+    expect(sync2!.manifest.appUpdate?.promptRequestedAt).toBeNull();
+    await updateScreenSettings(claimed.screen.id, { triggerOtaPrompt: true });
+    const sync3 = await buildDeviceSyncManifest(claimed.deviceToken, 'http://localhost:3050');
+    expect(sync3!.manifest.appUpdate?.promptRequestedAt).toBeTruthy();
+    expect(sync3!.etag).not.toBe(sync2!.etag);
 
     const afterState = await getDashboardState();
     const updatedScreen = afterState.screens.find((s) => s.id === claimed.screen.id);
     expect(updatedScreen?.lastPlayingTitle).toBe('Lẩu Thái Tom-Yum 20s');
     expect(updatedScreen?.freeStorageMb).toBe(4120);
+    expect(updatedScreen?.otaReadyVersion).toBe('1.3.0');
+    expect(updatedScreen?.otaPromptAt).toBeTruthy();
+
+    // 9. Once TV reports v1.3.0 in heartbeat, otaReadyVersion clears automatically
+    await recordDeviceHeartbeat(claimed.deviceToken, {
+      playingTitle: 'Lẩu Thái Tom-Yum 20s',
+      appVersion: '1.3.0',
+      otaReadyVersion: '1.3.0',
+    });
+    const finalState = await getDashboardState();
+    const upgradedScreen = finalState.screens.find((s) => s.id === claimed.screen.id);
+    expect(upgradedScreen?.appVersion).toBe('1.3.0');
+    expect(upgradedScreen?.otaReadyVersion).toBeNull();
   });
 });
