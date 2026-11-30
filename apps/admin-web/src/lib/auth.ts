@@ -6,6 +6,7 @@ import type { StudioSession } from './types';
 const SESSION_COOKIE = 'tym_screen_session';
 export const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 14; // 14 days
 
+/** Production deployments set TYM_ADMIN_PASSCODE, TYM_SESSION_SECRET, and CRON_SECRET as Vercel Secrets. */
 function getPasscodeSecret(): string {
   return process.env.TYM_ADMIN_PASSCODE || 'tym2026';
 }
