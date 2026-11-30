@@ -195,17 +195,19 @@ function TvPreviewContent() {
             </div>
           )}
 
-          {/* Live Flash Notice Overlay */}
+          {/* Live Flash Notice Overlay (floating safe-area card matching Android TV v1.9.0) */}
           {activeFlash && (
             <div
-              className={`absolute inset-x-0 z-20 flex flex-col items-center justify-center px-6 py-4 text-center shadow-2xl ${
-                activeFlash.mode === 'fullscreen' ? 'inset-y-0 bg-black/92' : 'top-0'
+              className={`absolute z-20 flex flex-col items-center justify-center px-6 py-4 text-center shadow-2xl backdrop-blur-md ${
+                activeFlash.mode === 'fullscreen'
+                  ? 'inset-5 rounded-2xl border-2'
+                  : 'inset-x-4 top-4 rounded-2xl border'
               } ${
                 activeFlash.theme === 'urgent'
-                  ? 'border-b-2 border-red-400 bg-red-950/92 text-white'
+                  ? 'border-red-400/80 bg-red-950/92 text-white'
                   : activeFlash.theme === 'emerald'
-                    ? 'border-b-2 border-emerald-400 bg-emerald-950/92 text-white'
-                    : 'border-b-2 border-[#D4A853] bg-[#14110B]/95 text-[#F5DFAC]'
+                    ? 'border-emerald-400/80 bg-emerald-950/92 text-white'
+                    : 'border-[#D4A853]/80 bg-[#14110B]/95 text-[#F5DFAC]'
               }`}
             >
               <p className="text-lg font-extrabold tracking-wide uppercase sm:text-xl">
@@ -217,21 +219,25 @@ function TvPreviewContent() {
             </div>
           )}
 
-          {/* Dynamic Offline QR Code Overlay */}
+          {/* Dynamic Offline QR Code Overlay (lifted above Ticker to prevent overlap) */}
           {qrDataUrl && screen?.overlayConfig?.qrEnabled && (
             <div
-              className={`absolute z-10 flex flex-col items-center rounded-xl bg-white p-2 shadow-2xl ${
+              className={`absolute z-10 flex flex-col items-center rounded-2xl border-2 border-[#D4A853]/70 bg-white p-2 shadow-2xl ${
                 screen.overlayConfig.qrPosition === 'top-right'
-                  ? 'top-3 right-3'
+                  ? 'top-4 right-4'
                   : screen.overlayConfig.qrPosition === 'bottom-left'
-                    ? 'bottom-12 left-3'
-                    : 'bottom-12 right-3'
+                    ? screen.overlayConfig.tickerEnabled
+                      ? 'bottom-14 left-4'
+                      : 'bottom-4 left-4'
+                    : screen.overlayConfig.tickerEnabled
+                      ? 'bottom-14 right-4'
+                      : 'bottom-4 right-4'
               }`}
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={qrDataUrl} alt="QR Code" className="h-20 w-20" />
               {screen.overlayConfig.qrLabel && (
-                <span className="mt-1 max-w-[96px] text-center text-[9px] font-bold leading-tight text-black">
+                <span className="mt-1 max-w-[96px] text-center text-[10px] font-bold leading-tight text-black">
                   {screen.overlayConfig.qrLabel}
                 </span>
               )}
@@ -240,13 +246,21 @@ function TvPreviewContent() {
 
           {/* Scrolling Ticker Bar */}
           {screen?.overlayConfig?.tickerEnabled && screen.overlayConfig.tickerText && (
-            <div className="absolute inset-x-0 bottom-0 z-10 border-t border-[#D4A853]/50 bg-black/88 px-4 py-2 text-xs font-semibold text-[#F5DFAC] truncate">
-              {screen.overlayConfig.tickerText}
+            <div className="absolute inset-x-0 bottom-0 z-10 border-t-2 border-[#D4A853] bg-black/90 px-4 py-2 text-xs font-semibold text-[#F5DFAC] truncate">
+              ✦ {screen.overlayConfig.tickerText}
             </div>
           )}
 
-          {/* Subtle status pill */}
-          <div className="pointer-events-none absolute bottom-3 left-3 right-3 flex items-center justify-between rounded-lg bg-black/65 px-3 py-1.5 text-[11px] backdrop-blur">
+          {/* Subtle status pill (placed cleanly above Ticker or top-left so it never collides) */}
+          <div
+            className={`pointer-events-none absolute left-3 right-3 z-10 flex items-center justify-between rounded-full border border-white/10 bg-black/70 px-3.5 py-1.5 text-xs backdrop-blur ${
+              screen?.overlayConfig?.tickerEnabled
+                ? activeFlash && activeFlash.mode !== 'fullscreen'
+                  ? 'bottom-11'
+                  : 'top-3'
+                : 'bottom-3'
+            }`}
+          >
             <span className="truncate font-medium text-white">
               {current?.media.title ?? 'TYM Screen'}
             </span>

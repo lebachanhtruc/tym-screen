@@ -1,9 +1,9 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import QRCode from 'qrcode';
+import { useState } from 'react';
 import { Megaphone, QrCode, Type, X, Zap } from 'lucide-react';
 import type { FlashNoticeConfig, OverlayConfig, Screen } from '@/lib/types';
+import { MiniTvPreview } from './MiniTvPreview';
 
 interface Props {
   screen: Screen;
@@ -61,23 +61,30 @@ export function MarketingOverlayModal({ screen, onClose, onSave }: Props) {
   const [qrPosition, setQrPosition] = useState<'bottom-right' | 'bottom-left' | 'top-right'>(
     ov?.qrPosition || 'bottom-right'
   );
-  const [qrPreviewDataUrl, setQrPreviewDataUrl] = useState<string>('');
 
   const [tickerEnabled, setTickerEnabled] = useState(Boolean(ov?.tickerEnabled));
   const [tickerText, setTickerText] = useState(
-    ov?.tickerText || 'Pâtisserie Dzung · Bánh Mì Artisanal & Lẩu Thái Tom-Yum · Đặt tiệc: 514-880-8388'
+    ov?.tickerText || 'Nhận đặt tiệc & giao tận nơi · Free Wi-Fi tại quầy · TYM Screen'
   );
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => {
-    if (!qrUrl.trim()) {
-      setQrPreviewDataUrl('');
-      return;
-    }
-    QRCode.toDataURL(qrUrl.trim(), { width: 160, margin: 1 })
-      .then(setQrPreviewDataUrl)
-      .catch(() => setQrPreviewDataUrl(''));
-  }, [qrUrl]);
+  const previewFlash: FlashNoticeConfig = {
+    enabled: flashEnabled && Boolean(flashTitle.trim()),
+    title: flashTitle.trim(),
+    message: flashMessage.trim() || null,
+    theme: flashTheme,
+    mode: flashMode,
+    expiresAt: null,
+  };
+
+  const previewOverlay: OverlayConfig = {
+    qrEnabled: qrEnabled && Boolean(qrUrl.trim()),
+    qrUrl: qrUrl.trim() || null,
+    qrLabel: qrLabel.trim() || null,
+    qrPosition,
+    tickerEnabled: tickerEnabled && Boolean(tickerText.trim()),
+    tickerText: tickerText.trim() || null,
+  };
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -122,11 +129,11 @@ export function MarketingOverlayModal({ screen, onClose, onSave }: Props) {
       <form
         onClick={(e) => e.stopPropagation()}
         onSubmit={handleSubmit}
-        className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-[#D4A853]/35 bg-[#11151C] p-6 shadow-2xl space-y-5"
+        className="max-h-[92vh] w-full max-w-4xl overflow-y-auto rounded-2xl border border-[#D4A853]/35 bg-[#11151C] p-5 shadow-2xl sm:p-6"
       >
-        <div className="flex items-start justify-between gap-3">
+        <div className="mb-5 flex items-start justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#D4A853]/15 text-[#E8C77B] ring-1 ring-[#D4A853]/35">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#D4A853]/15 text-[#E8C77B] ring-1 ring-[#D4A853]/35">
               <Megaphone className="h-4 w-4" />
             </div>
             <div>
@@ -134,21 +141,25 @@ export function MarketingOverlayModal({ screen, onClose, onSave }: Props) {
                 Thông Báo Tức Thì, QR Code &amp; Chữ Chạy — {screen.name}
               </h3>
               <p className="text-xs text-zinc-400">
-                Đẩy thẳng lên TV đang phát 4K trong 60 giây — không cần dựng lại video.
+                Xem trước trực tiếp trên mô hình TV bên phải trước khi bấm đẩy lên quán.
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1 text-zinc-400 hover:bg-white/10 hover:text-white"
+            aria-label="Đóng"
+            className="flex h-9 w-9 items-center justify-center rounded-lg text-zinc-400 hover:bg-white/10 hover:text-white"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        {/* SECTION A: INSTANT FLASH NOTICE / EMERGENCY OVERRIDE */}
-        <section className="rounded-2xl border border-white/10 bg-[#090B0F] p-4 space-y-3">
+        <div className="grid gap-5 lg:grid-cols-12">
+          {/* Left 7 cols: Controls */}
+          <div className="space-y-4 lg:col-span-7">
+            {/* SECTION A: INSTANT FLASH NOTICE / EMERGENCY OVERRIDE */}
+            <section className="rounded-2xl border border-white/10 bg-[#090B0F] p-4 space-y-3">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Zap className="h-4 w-4 text-amber-400" />
@@ -257,8 +268,7 @@ export function MarketingOverlayModal({ screen, onClose, onSave }: Props) {
             </label>
           </div>
 
-          <div className="flex flex-col gap-3 sm:flex-row">
-            <div className="flex-1 space-y-2.5">
+          <div className="space-y-2.5">
               <input
                 type="url"
                 value={qrUrl}
@@ -286,16 +296,6 @@ export function MarketingOverlayModal({ screen, onClose, onSave }: Props) {
                   <option value="top-right">Góc trên phải</option>
                 </select>
               </div>
-            </div>
-            {qrPreviewDataUrl && (
-              <div className="flex shrink-0 flex-col items-center justify-center rounded-xl bg-white p-2 text-center">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={qrPreviewDataUrl} alt="QR Preview" className="h-20 w-20" />
-                <span className="mt-1 max-w-[88px] truncate text-[9px] font-bold text-black">
-                  {qrLabel || 'Quét QR'}
-                </span>
-              </div>
-            )}
           </div>
         </section>
 
@@ -328,19 +328,35 @@ export function MarketingOverlayModal({ screen, onClose, onSave }: Props) {
             className="w-full rounded-xl border border-white/12 bg-[#11151C] px-3.5 py-2 text-xs text-white placeholder-zinc-500 outline-none focus:border-[#D4A853]"
           />
         </section>
+          </div>
 
-        <div className="flex justify-end gap-2 pt-1">
+          {/* Right 5 cols: Sticky Live Mini-TV Preview */}
+          <div className="flex flex-col items-center justify-center rounded-2xl border border-white/10 bg-[#090B0F] p-5 lg:col-span-5">
+            <MiniTvPreview
+              screenName={screen.name}
+              orientationDeg={screen.orientationDeg}
+              backdropUrl={screen.lastScreenshotUrl}
+              flashNotice={previewFlash}
+              overlayConfig={previewOverlay}
+            />
+            <p className="mt-3 text-center text-xs text-zinc-400">
+              TV thật sẽ tự đẩy QR lên cao hơn khi bật Ticker để không bao giờ bị che chữ.
+            </p>
+          </div>
+        </div>
+
+        <div className="mt-5 flex justify-end gap-2 border-t border-white/8 pt-4">
           <button
             type="button"
             onClick={onClose}
-            className="rounded-xl border border-white/12 px-4 py-2 text-xs font-semibold text-zinc-300 hover:bg-white/5"
+            className="min-h-[42px] rounded-xl border border-white/12 px-4 py-2 text-xs font-semibold text-zinc-300 hover:bg-white/5"
           >
             Hủy
           </button>
           <button
             type="submit"
             disabled={saving}
-            className="rounded-xl bg-gradient-to-r from-[#D4A853] to-[#B98B35] px-5 py-2 text-xs font-bold text-black shadow-lg shadow-[#D4A853]/15 hover:brightness-110 disabled:opacity-50"
+            className="min-h-[42px] rounded-xl bg-gradient-to-r from-[#D4A853] to-[#B98B35] px-5 py-2 text-xs font-bold text-black shadow-lg shadow-[#D4A853]/15 hover:brightness-110 disabled:opacity-50"
           >
             {saving ? 'Đang đẩy lên TV...' : 'Lưu & Đẩy Lên TV Ngay'}
           </button>

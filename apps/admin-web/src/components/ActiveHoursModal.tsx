@@ -128,27 +128,49 @@ export function ActiveHoursModal({
             </button>
           </div>
 
-          {/* Preset shortcut */}
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#D4A853]/25 bg-[#D4A853]/8 px-3.5 py-2.5 text-xs">
-            <span className="text-zinc-300">
-              Mẫu chuẩn Pâtisserie Dzung: <strong className="text-[#E8C77B]">T4–CN 10:25–20:05</strong> ·{' '}
-              <strong className="text-[#E8C77B]">T2–T3 12:00–12:05</strong>
+          {/* White-Label Quick Presets */}
+          <div className="rounded-xl border border-[#D4A853]/25 bg-[#D4A853]/8 p-3.5 space-y-2 text-xs">
+            <span className="flex items-center gap-1.5 font-semibold text-[#E8C77B]">
+              <Sparkles className="h-3.5 w-3.5" />
+              Chọn nhanh mẫu giờ mở cửa phổ biến:
             </span>
-            <button
-              type="button"
-              onClick={() => {
-                setEnabled(true);
-                setWindows(
-                  PATISSERIE_DZUNG_PRESET.windows.map((w) => ({
-                    ...w,
-                    daysOfWeek: [...w.daysOfWeek],
-                  }))
-                );
-              }}
-              className="inline-flex items-center gap-1 rounded-lg bg-[#D4A853]/20 px-2.5 py-1 text-[11px] font-bold text-[#F5DFAC] hover:bg-[#D4A853]/30"
-            >
-              <Sparkles className="h-3 w-3" /> Áp dụng mẫu
-            </button>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setEnabled(true);
+                  setWindows(
+                    PATISSERIE_DZUNG_PRESET.windows.map((w) => ({
+                      ...w,
+                      daysOfWeek: [...w.daysOfWeek],
+                    }))
+                  );
+                }}
+                className="rounded-lg border border-[#D4A853]/40 bg-[#11151C] px-2.5 py-1.5 text-xs font-semibold text-[#F5DFAC] hover:bg-[#D4A853]/20"
+              >
+                Tiệm bánh / Quán ăn (T4–CN 10:25–20:05)
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setEnabled(true);
+                  setWindows([{ daysOfWeek: [1, 2, 3, 4, 5, 6, 7], startTime: '07:00', endTime: '19:00' }]);
+                }}
+                className="rounded-lg border border-white/12 bg-[#11151C] px-2.5 py-1.5 text-xs font-semibold text-zinc-200 hover:border-[#D4A853]/40"
+              >
+                Café sáng (Cả tuần 07:00–19:00)
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setEnabled(true);
+                  setWindows([{ daysOfWeek: [1, 2, 3, 4, 5, 6, 7], startTime: '10:30', endTime: '22:00' }]);
+                }}
+                className="rounded-lg border border-white/12 bg-[#11151C] px-2.5 py-1.5 text-xs font-semibold text-zinc-200 hover:border-[#D4A853]/40"
+              >
+                Nhà hàng tối (Cả tuần 10:30–22:00)
+              </button>
+            </div>
           </div>
 
           {/* Windows list */}

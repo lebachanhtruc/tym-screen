@@ -12,32 +12,32 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent" />
 
-    <!-- Dynamic Offline QR Code Card Overlay (bottom-right / bottom-left / top-right) -->
+    <!-- Dynamic Offline QR Code Card Overlay (bottom-right / bottom-left / top-right, rounded + gold border) -->
     <LinearLayout
         android:id="@+id/qrOverlayCard"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="bottom|end"
-        android:layout_margin="20dp"
-        android:background="#F8FFFFFF"
-        android:elevation="8dp"
+        android:layout_margin="32dp"
+        android:background="@drawable/bg_qr_card"
+        android:elevation="10dp"
         android:gravity="center"
         android:orientation="vertical"
-        android:padding="10dp"
+        android:padding="12dp"
         android:visibility="gone">
 
         <ImageView
             android:id="@+id/imgQrCode"
-            android:layout_width="116dp"
-            android:layout_height="116dp"
+            android:layout_width="118dp"
+            android:layout_height="118dp"
             android:contentDescription="QR Code"
             android:scaleType="fitCenter" />
 
         <TextView
             android:id="@+id/txtQrLabel"
-            android:layout_width="116dp"
+            android:layout_width="118dp"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
+            android:layout_marginTop="5dp"
             android:ellipsize="end"
             android:gravity="center"
             android:maxLines="2"
@@ -46,13 +46,13 @@
             android:textStyle="bold" />
     </LinearLayout>
 
-    <!-- Bottom Scrolling Ticker Bar -->
+    <!-- Bottom Scrolling Ticker Bar (padded for 5% TV Overscan safe zone) -->
     <LinearLayout
         android:id="@+id/tickerContainer"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_gravity="bottom"
-        android:background="#E6090B0F"
+        android:background="#EB090B0F"
         android:elevation="6dp"
         android:orientation="vertical"
         android:visibility="gone">
@@ -70,10 +70,10 @@
             android:focusable="true"
             android:focusableInTouchMode="true"
             android:marqueeRepeatLimit="marquee_forever"
-            android:paddingStart="24dp"
-            android:paddingTop="10dp"
-            android:paddingEnd="24dp"
-            android:paddingBottom="10dp"
+            android:paddingStart="36dp"
+            android:paddingTop="12dp"
+            android:paddingEnd="36dp"
+            android:paddingBottom="16dp"
             android:scrollHorizontally="true"
             android:singleLine="true"
             android:textColor="#F5DFAC"
@@ -81,13 +81,17 @@
             android:textStyle="bold" />
     </LinearLayout>
 
-    <!-- Instant Flash Notice / Emergency Override Banner or Fullscreen Card -->
+    <!-- Instant Flash Notice / Emergency Override Floating Card (safe overscan margins + rounded gold border) -->
     <LinearLayout
         android:id="@+id/flashNoticeOverlay"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_gravity="top"
-        android:background="#F014110B"
+        android:layout_marginStart="28dp"
+        android:layout_marginTop="28dp"
+        android:layout_marginEnd="28dp"
+        android:layout_marginBottom="28dp"
+        android:background="@drawable/bg_flash_gold"
         android:elevation="12dp"
         android:gravity="center"
         android:orientation="vertical"
@@ -104,7 +108,7 @@
             android:gravity="center"
             android:letterSpacing="0.06"
             android:textColor="#F5DFAC"
-            android:textSize="32sp"
+            android:textSize="30sp"
             android:textStyle="bold" />
 
         <TextView
@@ -114,10 +118,10 @@
             android:layout_marginTop="8dp"
             android:gravity="center"
             android:textColor="#F3F4F6"
-            android:textSize="20sp" />
+            android:textSize="19sp" />
     </LinearLayout>
 
-    <!-- Pairing / Onboarding Overlay (shown when unpaired or waiting for first sync) -->
+    <!-- Pairing / Onboarding Overlay (luxury rounded card + Quick-Scan Studio QR) -->
     <LinearLayout
         android:id="@+id/pairingOverlay"
         android:layout_width="match_parent"
@@ -129,9 +133,9 @@
 
         <ImageView
             android:id="@+id/imgBrandLogo"
-            android:layout_width="112dp"
-            android:layout_height="112dp"
-            android:layout_marginBottom="16dp"
+            android:layout_width="104dp"
+            android:layout_height="104dp"
+            android:layout_marginBottom="14dp"
             android:contentDescription="TYM Production Logo"
             android:scaleType="fitCenter"
             android:src="@drawable/tym_logo" />
@@ -150,60 +154,95 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
             android:text="DIGITAL SIGNAGE PLAYER · OFFLINE-FIRST"
-            android:textColor="#8A93A2"
+            android:textColor="#9CA3AF"
             android:textSize="13sp" />
 
         <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="36dp"
-            android:background="#121620"
+            android:layout_marginTop="28dp"
+            android:background="@drawable/bg_pairing_card"
+            android:elevation="8dp"
             android:gravity="center"
-            android:orientation="vertical"
-            android:paddingStart="48dp"
-            android:paddingTop="28dp"
-            android:paddingEnd="48dp"
-            android:paddingBottom="28dp">
+            android:orientation="horizontal"
+            android:paddingStart="36dp"
+            android:paddingTop="24dp"
+            android:paddingEnd="36dp"
+            android:paddingBottom="24dp">
 
-            <TextView
+            <LinearLayout
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="MÃ GHÉP MÀN HÌNH (PAIRING CODE)"
-                android:textColor="#A1A8B5"
-                android:textSize="12sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/txtPairingCode"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:fontFamily="monospace"
-                android:letterSpacing="0.16"
-                android:text="--- ---"
-                android:textColor="#F5DFAC"
-                android:textSize="54sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/txtStatus"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="14dp"
                 android:gravity="center"
-                android:text="Đang kết nối máy chủ TYM Screen Studio..."
-                android:textColor="#9CA3AF"
-                android:textSize="14sp" />
+                android:orientation="vertical">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="MÃ GHÉP MÀN HÌNH (PAIRING CODE)"
+                    android:textColor="#A1A8B5"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/txtPairingCode"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:fontFamily="monospace"
+                    android:letterSpacing="0.16"
+                    android:text="--- ---"
+                    android:textColor="#F5DFAC"
+                    android:textSize="52sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/txtStatus"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:gravity="center"
+                    android:text="Đang kết nối máy chủ TYM Screen Studio..."
+                    android:textColor="#9CA3AF"
+                    android:textSize="14sp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/pairingQrBox"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="28dp"
+                android:background="@drawable/bg_qr_card"
+                android:gravity="center"
+                android:orientation="vertical"
+                android:padding="10dp">
+
+                <ImageView
+                    android:id="@+id/imgPairingQr"
+                    android:layout_width="96dp"
+                    android:layout_height="96dp"
+                    android:contentDescription="QR mở TYM Screen Studio"
+                    android:scaleType="fitCenter" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="Quét mở Studio"
+                    android:textColor="#090B0F"
+                    android:textSize="10sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
         </LinearLayout>
 
         <TextView
             android:id="@+id/txtServerHint"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="28dp"
+            android:layout_marginTop="24dp"
             android:gravity="center"
             android:text="Nhấn nút MENU hoặc giữ phím OK trên remote để đổi địa chỉ máy chủ"
-            android:textColor="#6B7280"
+            android:textColor="#9CA3AF"
             android:textSize="12sp" />
     </LinearLayout>
 
@@ -215,20 +254,21 @@
         android:background="#000000"
         android:visibility="gone" />
 
-    <!-- Subtle transient status pill (top-left, auto-hides during normal playback) -->
+    <!-- Subtle transient status pill (top-left inside safe zone, capsule shape) -->
     <TextView
         android:id="@+id/txtHudBadge"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="top|start"
-        android:layout_margin="16dp"
-        android:background="#AA000000"
-        android:paddingStart="12dp"
-        android:paddingTop="6dp"
-        android:paddingEnd="12dp"
-        android:paddingBottom="6dp"
-        android:textColor="#E8C77B"
-        android:textSize="11sp"
+        android:layout_margin="28dp"
+        android:background="@drawable/bg_hud_pill"
+        android:paddingStart="16dp"
+        android:paddingTop="8dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="8dp"
+        android:textColor="#F5DFAC"
+        android:textSize="12sp"
+        android:textStyle="bold"
         android:visibility="gone" />
 
 </FrameLayout>

@@ -143,12 +143,12 @@ describe('TYM Screen Store — End-to-End Pairing, Sync Manifest & Heartbeat', (
       freeStorageMb: 4120,
       isOfflineCacheReady: true,
       appVersion: '1.2.0',
-      otaReadyVersion: '1.8.1',
+      otaReadyVersion: '1.9.0',
     });
     expect(hbOk).toBe(true);
 
     // 8. Admin triggers remote 1-click OTA prompt -> manifest includes appUpdate + promptRequestedAt
-    expect(sync2!.manifest.appUpdate?.versionName).toBe('1.8.1');
+    expect(sync2!.manifest.appUpdate?.versionName).toBe('1.9.0');
     expect(sync2!.manifest.appUpdate?.promptRequestedAt).toBeNull();
     await updateScreenSettings(claimed.screen.id, { triggerOtaPrompt: true });
     const sync3 = await buildDeviceSyncManifest(claimed.deviceToken, 'http://localhost:3050');
@@ -159,18 +159,18 @@ describe('TYM Screen Store — End-to-End Pairing, Sync Manifest & Heartbeat', (
     const updatedScreen = afterState.screens.find((s) => s.id === claimed.screen.id);
     expect(updatedScreen?.lastPlayingTitle).toBe('Lẩu Thái Tom-Yum 20s');
     expect(updatedScreen?.freeStorageMb).toBe(4120);
-    expect(updatedScreen?.otaReadyVersion).toBe('1.8.1');
+    expect(updatedScreen?.otaReadyVersion).toBe('1.9.0');
     expect(updatedScreen?.otaPromptAt).toBeTruthy();
 
-    // 9. Once TV reports v1.8.1 in heartbeat, otaReadyVersion clears automatically
+    // 9. Once TV reports v1.9.0 in heartbeat, otaReadyVersion clears automatically
     await recordDeviceHeartbeat(claimed.deviceToken, {
       playingTitle: 'Lẩu Thái Tom-Yum 20s',
-      appVersion: '1.8.1',
-      otaReadyVersion: '1.8.1',
+      appVersion: '1.9.0',
+      otaReadyVersion: '1.9.0',
     });
     const finalState = await getDashboardState();
     const upgradedScreen = finalState.screens.find((s) => s.id === claimed.screen.id);
-    expect(upgradedScreen?.appVersion).toBe('1.8.1');
+    expect(upgradedScreen?.appVersion).toBe('1.9.0');
     expect(upgradedScreen?.otaReadyVersion).toBeNull();
 
     // 10. Sprint 1 + Sprint 3: scaleMode, volumePct, screenshot, tags, pixelShift, restart & bulk push

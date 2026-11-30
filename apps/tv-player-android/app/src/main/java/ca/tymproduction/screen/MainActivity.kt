@@ -61,6 +61,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var flashNoticeOverlay: LinearLayout
     private lateinit var txtFlashTitle: TextView
     private lateinit var txtFlashMessage: TextView
+    private lateinit var imgPairingQr: ImageView
 
     private lateinit var prefs: DevicePrefs
     private lateinit var apiClient: ApiClient
@@ -99,8 +100,12 @@ class MainActivity : AppCompatActivity() {
         flashNoticeOverlay = findViewById(R.id.flashNoticeOverlay)
         txtFlashTitle = findViewById(R.id.txtFlashTitle)
         txtFlashMessage = findViewById(R.id.txtFlashMessage)
+        imgPairingQr = findViewById(R.id.imgPairingQr)
 
         prefs = DevicePrefs(this)
+        QrCodeGenerator.generateBitmap(prefs.getServerBaseUrl(), 220)?.let {
+            imgPairingQr.setImageBitmap(it)
+        }
         apiClient = ApiClient()
         cacheManager = OfflineCacheManager(File(filesDir, "media_cache"), apiClient.httpClient)
         otaManager = OtaUpdateManager(File(filesDir, "ota_updates"), apiClient.httpClient)
@@ -634,18 +639,20 @@ class MainActivity : AppCompatActivity() {
             } else {
                 txtFlashMessage.visibility = View.GONE
             }
-            val bgColor = when (fn.theme) {
-                "urgent" -> Color.parseColor("#F27F1D1D")
-                "emerald" -> Color.parseColor("#F2064E3B")
-                else -> Color.parseColor("#F214110B")
+            val bgRes = when (fn.theme) {
+                "urgent" -> R.drawable.bg_flash_urgent
+                "emerald" -> R.drawable.bg_flash_emerald
+                else -> R.drawable.bg_flash_gold
             }
             val titleColor = when (fn.theme) {
                 "urgent", "emerald" -> Color.WHITE
                 else -> Color.parseColor("#F5DFAC")
             }
-            flashNoticeOverlay.setBackgroundColor(bgColor)
+            flashNoticeOverlay.setBackgroundResource(bgRes)
             txtFlashTitle.setTextColor(titleColor)
 
+            val dp = resources.displayMetrics.density
+            val safeMargin = (28 * dp).toInt()
             val lp = flashNoticeOverlay.layoutParams as FrameLayout.LayoutParams
             lp.height = if (fn.mode == "fullscreen") {
                 FrameLayout.LayoutParams.MATCH_PARENT
@@ -653,9 +660,21 @@ class MainActivity : AppCompatActivity() {
                 FrameLayout.LayoutParams.WRAP_CONTENT
             }
             lp.gravity = if (fn.mode == "fullscreen") Gravity.CENTER else Gravity.TOP
+            lp.setMargins(safeMargin, safeMargin, safeMargin, safeMargin)
             flashNoticeOverlay.layoutParams = lp
-            flashNoticeOverlay.visibility = View.VISIBLE
+
+            if (flashNoticeOverlay.visibility != View.VISIBLE) {
+                flashNoticeOverlay.alpha = 0f
+                flashNoticeOverlay.translationY = -18f * dp
+                flashNoticeOverlay.visibility = View.VISIBLE
+                flashNoticeOverlay.animate()
+                    .alpha(1f)
+                    .translationY(0f)
+                    .setDuration(320L)
+                    .start()
+            }
         } else {
+            flashNoticeOverlay.animate().cancel()
             flashNoticeOverlay.visibility = View.GONE
         }
 
@@ -674,7 +693,7 @@ class MainActivity : AppCompatActivity() {
             tickerContainer.visibility = View.GONE
         }
 
-        // 3. Offline Corner QR Code Card
+        // 3. Offline Corner QR Code Card (5% Overscan safe zone + lifted above Ticker)
         val qrOn = ov != null && ov.qrEnabled && !ov.qrUrl.isNullOrBlank()
         if (qrOn) {
             val url = ov!!.qrUrl!!.trim()
@@ -699,11 +718,22 @@ class MainActivity : AppCompatActivity() {
                 "bottom-left" -> Gravity.BOTTOM or Gravity.START
                 else -> Gravity.BOTTOM or Gravity.END
             }
-            val bottomMarginDp = if (tickerOn && ov.qrPosition != "top-right") 64 else 20
-            qrLp.setMargins((20 * dp).toInt(), (20 * dp).toInt(), (20 * dp).toInt(), (bottomMarginDp * dp).toInt())
+            val sideMarginDp = 32
+            val bottomMarginDp = if (tickerOn && ov.qrPosition != "top-right") 88 else 32
+            qrLp.setMargins(
+                (sideMarginDp * dp).toInt(),
+                (sideMarginDp * dp).toInt(),
+                (sideMarginDp * dp).toInt(),
+                (bottomMarginDp * dp).toInt(),
+            )
             qrOverlayCard.layoutParams = qrLp
-            qrOverlayCard.visibility = View.VISIBLE
+            if (qrOverlayCard.visibility != View.VISIBLE) {
+                qrOverlayCard.alpha = 0f
+                qrOverlayCard.visibility = View.VISIBLE
+                qrOverlayCard.animate().alpha(1f).setDuration(280L).start()
+            }
         } else {
+            qrOverlayCard.animate().cancel()
             qrOverlayCard.visibility = View.GONE
         }
     }

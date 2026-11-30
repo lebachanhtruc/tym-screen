@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { Sparkles, Send, CheckCircle2, X, Loader2 } from 'lucide-react';
 import type { FlashNoticeConfig, OverlayConfig, ScaleMode, Screen } from '@/lib/types';
+import { MiniTvPreview } from './MiniTvPreview';
 
 interface CopilotPlan {
   summary: string;
@@ -189,86 +190,105 @@ export function AiCopilotBar({ screens, onApplyPlan }: Props) {
         </p>
       )}
 
-      {/* Safe Human-in-the-Loop AI Action Preview */}
-      {proposal && (
-        <div className="mt-4 rounded-xl border border-[#D4A853]/40 bg-[#090B0F] p-4 space-y-3">
-          <div className="flex items-start justify-between gap-2">
-            <div>
-              <p className="flex items-center gap-1.5 text-xs font-bold text-[#F5DFAC]">
-                <Sparkles className="h-3.5 w-3.5" />
-                Đề xuất cho {proposal.screenName}{' '}
-                <span className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[10px] font-normal text-zinc-300">
-                  {proposal.plan.aiMode === 'gemini' ? proposal.plan.model : 'Mẫu nhanh (Chưa có GEMINI_API_KEY)'}
-                </span>
-              </p>
-              <p className="mt-0.5 text-xs text-zinc-300">{proposal.plan.summary}</p>
+      {/* Safe Human-in-the-Loop AI Action Preview with Live Mini-TV Bezel */}
+      {proposal && (() => {
+        const targetScreen = screens.find((s) => s.id === proposal.screenId) ?? screens[0];
+        return (
+          <div className="mt-4 rounded-xl border border-[#D4A853]/40 bg-[#090B0F] p-4 space-y-3">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <p className="flex flex-wrap items-center gap-1.5 text-xs font-bold text-[#F5DFAC]">
+                  <Sparkles className="h-3.5 w-3.5" />
+                  Đề xuất cho {proposal.screenName}{' '}
+                  <span className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[11px] font-normal text-zinc-300">
+                    {proposal.plan.aiMode === 'gemini' ? proposal.plan.model : 'Mẫu nhanh (Chưa có GEMINI_API_KEY)'}
+                  </span>
+                </p>
+                <p className="mt-1 text-xs text-zinc-300">{proposal.plan.summary}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setProposal(null)}
+                aria-label="Đóng đề xuất AI"
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-zinc-400 hover:bg-white/10 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => setProposal(null)}
-              className="rounded-lg p-1 text-zinc-500 hover:text-white"
-            >
-              <X className="h-4 w-4" />
-            </button>
+
+            <div className="grid gap-4 sm:grid-cols-12 items-center">
+              <div className="space-y-2.5 sm:col-span-7">
+                {proposal.plan.flashNotice && (
+                  <div className="rounded-xl border border-white/10 bg-[#11151C] p-3 text-xs">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
+                      Thông báo trên TV ({proposal.plan.flashNotice.enabled ? proposal.plan.flashNotice.mode : 'TẮT'})
+                    </p>
+                    {proposal.plan.flashNotice.enabled ? (
+                      <>
+                        <p className="mt-1 font-bold text-[#F5DFAC]">{proposal.plan.flashNotice.title}</p>
+                        {proposal.plan.flashNotice.message && (
+                          <p className="mt-0.5 text-zinc-300">{proposal.plan.flashNotice.message}</p>
+                        )}
+                      </>
+                    ) : (
+                      <p className="mt-1 text-zinc-400">Sẽ tắt thông báo đang phủ để quay về menu gốc.</p>
+                    )}
+                  </div>
+                )}
+
+                {proposal.plan.overlayConfig && (
+                  <div className="rounded-xl border border-white/10 bg-[#11151C] p-3 text-xs text-zinc-300 space-y-1">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
+                      Lớp phủ QR &amp; Chữ chạy
+                    </p>
+                    <p>
+                      QR Code:{' '}
+                      <strong>
+                        {proposal.plan.overlayConfig.qrEnabled
+                          ? `BẬT (${proposal.plan.overlayConfig.qrLabel || 'QR'})`
+                          : 'TẮT'}
+                      </strong>
+                    </p>
+                    {proposal.plan.overlayConfig.tickerEnabled && (
+                      <p>Chữ chạy: “{proposal.plan.overlayConfig.tickerText}”</p>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              <div className="flex justify-center sm:col-span-5">
+                <MiniTvPreview
+                  screenName={targetScreen.name}
+                  orientationDeg={targetScreen.orientationDeg}
+                  backdropUrl={targetScreen.lastScreenshotUrl}
+                  flashNotice={proposal.plan.flashNotice ?? targetScreen.flashNotice}
+                  overlayConfig={proposal.plan.overlayConfig ?? targetScreen.overlayConfig}
+                  compact
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 border-t border-white/8 pt-3">
+              <button
+                type="button"
+                onClick={() => setProposal(null)}
+                className="min-h-[40px] rounded-xl border border-white/12 px-4 py-1.5 text-xs font-semibold text-zinc-300 hover:bg-white/5"
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleConfirmApply()}
+                disabled={applying}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-emerald-500 px-4 py-1.5 text-xs font-bold text-black hover:bg-emerald-400 disabled:opacity-50"
+              >
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                {applying ? 'Đang đẩy lên TV...' : 'Duyệt & Đẩy Lên TV Ngay'}
+              </button>
+            </div>
           </div>
-
-          {proposal.plan.flashNotice && (
-            <div className="rounded-lg border border-white/10 bg-[#11151C] p-3 text-xs">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
-                Thông báo trên TV ({proposal.plan.flashNotice.enabled ? proposal.plan.flashNotice.mode : 'TẮT'})
-              </p>
-              {proposal.plan.flashNotice.enabled ? (
-                <>
-                  <p className="mt-1 font-bold text-[#F5DFAC]">{proposal.plan.flashNotice.title}</p>
-                  {proposal.plan.flashNotice.message && (
-                    <p className="mt-0.5 text-zinc-300">{proposal.plan.flashNotice.message}</p>
-                  )}
-                </>
-              ) : (
-                <p className="mt-1 text-zinc-400">Sẽ tắt thông báo đang phủ để quay về menu gốc.</p>
-              )}
-            </div>
-          )}
-
-          {proposal.plan.overlayConfig && (
-            <div className="rounded-lg border border-white/10 bg-[#11151C] p-3 text-xs text-zinc-300 space-y-1">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
-                Lớp phủ QR &amp; Chữ chạy
-              </p>
-              <p>
-                QR Code:{' '}
-                <strong>
-                  {proposal.plan.overlayConfig.qrEnabled
-                    ? `BẬT (${proposal.plan.overlayConfig.qrLabel || 'QR'})`
-                    : 'TẮT'}
-                </strong>
-              </p>
-              {proposal.plan.overlayConfig.tickerEnabled && (
-                <p>Chữ chạy: “{proposal.plan.overlayConfig.tickerText}”</p>
-              )}
-            </div>
-          )}
-
-          <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setProposal(null)}
-              className="rounded-xl border border-white/12 px-3.5 py-1.5 text-xs text-zinc-300 hover:bg-white/5"
-            >
-              Hủy
-            </button>
-            <button
-              type="button"
-              onClick={() => void handleConfirmApply()}
-              disabled={applying}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-4 py-1.5 text-xs font-bold text-black hover:bg-emerald-400 disabled:opacity-50"
-            >
-              <CheckCircle2 className="h-3.5 w-3.5" />
-              {applying ? 'Đang đẩy lên TV...' : 'Duyệt & Đẩy Lên TV Ngay'}
-            </button>
-          </div>
-        </div>
-      )}
+        );
+      })()}
     </div>
   );
 }

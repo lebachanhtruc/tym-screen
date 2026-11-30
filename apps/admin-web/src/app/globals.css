@@ -6,6 +6,8 @@
   --color-obsidian: #090b0f;
   --color-surface: #11151c;
   --color-surface-elevated: #171c26;
+  --font-sans: var(--font-sans), "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: var(--font-mono), "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 :root {
@@ -15,8 +17,24 @@
 body {
   background: #090b0f;
   color: #f3f4f6;
-  font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+  font-family: var(--font-sans), "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* Smooth focus visibility for keyboard & TV accessibility */
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid rgba(212, 168, 83, 0.75);
+  outline-offset: 2px;
+}
+
+/* Safe area padding for iOS PWA bottom navigation */
+.pb-safe {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
 }
 
 /* Custom sleek scrollbars */
@@ -30,10 +48,10 @@ body {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(212, 168, 83, 0.25);
+  background: rgba(212, 168, 83, 0.28);
   border-radius: 999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(212, 168, 83, 0.45);
+  background: rgba(212, 168, 83, 0.5);
 }

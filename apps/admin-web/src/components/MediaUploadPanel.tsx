@@ -70,13 +70,38 @@ export function MediaUploadPanel({
   const [warning, setWarning] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [uploadPct, setUploadPct] = useState<number>(0);
 
   const MAX_HARD_BYTES = 250 * 1024 * 1024; // 250 MB safety cap for 8GB Fire TV storage
   const SOFT_WARN_BYTES = 100 * 1024 * 1024; // 100 MB recommendation threshold
 
+  function uploadFileWithProgress(url: string, file: File, onPct: (pct: number) => void): Promise<void> {
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('PUT', url);
+      xhr.setRequestHeader('Content-Type', file.type);
+      xhr.upload.onprogress = (ev) => {
+        if (ev.lengthComputable && ev.total > 0) {
+          onPct(Math.min(100, Math.round((ev.loaded / ev.total) * 100)));
+        }
+      };
+      xhr.onload = () => {
+        if (xhr.status >= 200 && xhr.status < 300) {
+          onPct(100);
+          resolve();
+        } else {
+          reject(new Error(`Upload file thất bại (HTTP ${xhr.status})`));
+        }
+      };
+      xhr.onerror = () => reject(new Error('Lỗi mạng khi tải file lên Cloudflare R2'));
+      xhr.send(file);
+    });
+  }
+
   async function processFiles(files: FileList | null) {
     if (!files || files.length === 0) return;
     setUploading(true);
+    setUploadPct(0);
     setError(null);
     setWarning(null);
     setStatus(null);
@@ -140,15 +165,13 @@ export function MediaUploadPanel({
           throw new Error(presign.error || 'Không tạo được link upload');
         }
 
-        setStatus(`(${i + 1}/${files.length}) Đang tải file lên kho lưu trữ...`);
-        const putRes = await fetch(presign.uploadUrl, {
-          method: 'PUT',
-          headers: { 'Content-Type': file.type },
-          body: file,
+        const fileMb = (file.size / (1024 * 1024)).toFixed(1);
+        setUploadPct(0);
+        setStatus(`(${i + 1}/${files.length}) Đang tải ${file.name} (${fileMb} MB) lên kho lưu trữ...`);
+        await uploadFileWithProgress(presign.uploadUrl, file, (pct) => {
+          setUploadPct(pct);
+          setStatus(`(${i + 1}/${files.length}) Đang tải ${file.name} (${fileMb} MB) · ${pct}%`);
         });
-        if (!putRes.ok) {
-          throw new Error(`Upload file thất bại (HTTP ${putRes.status})`);
-        }
 
         const cleanTitle = file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ');
         const regRes = await fetch('/api/media', {
@@ -249,7 +272,22 @@ export function MediaUploadPanel({
         </p>
       </div>
 
-      {status && (
+      {uploading && (
+        <div className="mt-3 space-y-1.5">
+          <div className="flex items-center justify-between text-xs text-zinc-300">
+            <span className="truncate">{status || 'Đang chuẩn bị...'}</span>
+            <span className="ml-2 shrink-0 font-mono font-bold text-[#F5DFAC]">{uploadPct}%</span>
+          </div>
+          <div className="h-2 w-full overflow-hidden rounded-full bg-white/10">
+            <div
+              className="h-full rounded-full bg-gradient-to-r from-[#D4A853] to-[#F5DFAC] transition-all duration-150"
+              style={{ width: `${Math.max(4, uploadPct)}%` }}
+            />
+          </div>
+        </div>
+      )}
+
+      {!uploading && status && (
         <div className="mt-3 flex items-center gap-2 rounded-lg border border-emerald-500/25 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-300">
           <CheckCircle2 className="h-4 w-4 shrink-0" />
           <span>{status}</span>
