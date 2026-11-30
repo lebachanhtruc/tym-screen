@@ -1912,13 +1912,23 @@ export async function getProofOfPlayReport(params: {
   if (sb) {
     const screenIds = Array.from(screenIdSet);
     if (screenIds.length > 0) {
-      const { data } = await sb
-        .from('device_heartbeats')
-        .select('screen_id, playing_title, created_at')
-        .in('screen_id', screenIds)
-        .gte('created_at', sinceIso)
-        .limit(50000);
-      rows = (data ?? []) as { screen_id: string; playing_title: string | null; created_at: string }[];
+      const pageSize = 1000;
+      for (let offset = 0; offset < 50000; offset += pageSize) {
+        const { data } = await sb
+          .from('device_heartbeats')
+          .select('screen_id, playing_title, created_at')
+          .in('screen_id', screenIds)
+          .gte('created_at', sinceIso)
+          .order('created_at', { ascending: false })
+          .range(offset, offset + pageSize - 1);
+        const batch = (data ?? []) as {
+          screen_id: string;
+          playing_title: string | null;
+          created_at: string;
+        }[];
+        rows.push(...batch);
+        if (batch.length < pageSize) break;
+      }
     }
   } else {
     const store = readLocalStore();

@@ -1207,7 +1207,7 @@ export function StudioDashboard({ onLogout }: { onLogout: () => Promise<void> })
                           </div>
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-2">
+                        <div className="space-y-2">
                           <select
                             value={screen.defaultPlaylistId ?? ''}
                             onChange={(e) =>
@@ -1218,7 +1218,7 @@ export function StudioDashboard({ onLogout }: { onLogout: () => Promise<void> })
                               )
                             }
                             aria-label="Playlist mặc định"
-                            className="min-w-0 flex-1 rounded-xl border border-white/12 bg-[#090B0F] px-3 py-2 text-xs text-white outline-none focus:border-[#D4A853]"
+                            className="w-full rounded-xl border border-white/12 bg-[#090B0F] px-3 py-2 text-xs text-white outline-none focus:border-[#D4A853]"
                           >
                             <option value="">-- Chưa chọn Playlist mặc định --</option>
                             {state.playlists.map((p) => (
@@ -1227,6 +1227,8 @@ export function StudioDashboard({ onLogout }: { onLogout: () => Promise<void> })
                               </option>
                             ))}
                           </select>
+
+                          <div className="flex flex-wrap items-center gap-2">
 
                           <button
                             type="button"
@@ -1340,6 +1342,7 @@ export function StudioDashboard({ onLogout }: { onLogout: () => Promise<void> })
                             <RefreshCw className="h-3.5 w-3.5" />
                             Force Sync
                           </button>
+                          </div>
                         </div>
 
                         {/* OTA Firmware / App Update Banner when TV is behind latest release */}
