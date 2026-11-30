@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Megaphone, QrCode, Type, X, Zap } from 'lucide-react';
+import { Megaphone, QrCode, Type, X, Zap, Sparkles, Loader2 } from 'lucide-react';
 import type { FlashNoticeConfig, OverlayConfig, Screen } from '@/lib/types';
 import { MiniTvPreview } from './MiniTvPreview';
 
@@ -67,6 +67,59 @@ export function MarketingOverlayModal({ screen, onClose, onSave }: Props) {
     ov?.tickerText || 'Nhận đặt tiệc & giao tận nơi · Free Wi-Fi tại quầy · TYM Screen'
   );
   const [saving, setSaving] = useState(false);
+
+  // Unified AI Copilot helper inside Promotions & QR modal
+  const [aiPrompt, setAiPrompt] = useState('');
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiNote, setAiNote] = useState<string | null>(null);
+
+  async function handleAskAi() {
+    const clean = aiPrompt.trim();
+    if (!clean) return;
+    setAiLoading(true);
+    setAiNote(null);
+    try {
+      const res = await fetch('/api/ai/copilot', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ screenId: screen.id, prompt: clean }),
+      });
+      const data = (await res.json()) as {
+        plan?: {
+          summary?: string;
+          flashNotice?: FlashNoticeConfig | null;
+          overlayConfig?: OverlayConfig | null;
+        };
+        error?: string;
+      };
+      if (!res.ok || !data.plan) {
+        setAiNote(data.error || 'Không tạo được gợi ý AI.');
+        return;
+      }
+      if (data.plan.flashNotice) {
+        const pfn = data.plan.flashNotice;
+        setFlashEnabled(Boolean(pfn.enabled));
+        setFlashTitle(pfn.title || '');
+        setFlashMessage(pfn.message || '');
+        setFlashTheme(pfn.theme || 'gold');
+        setFlashMode(pfn.mode || 'banner');
+      }
+      if (data.plan.overlayConfig) {
+        const pov = data.plan.overlayConfig;
+        setQrEnabled(Boolean(pov.qrEnabled));
+        if (pov.qrUrl) setQrUrl(pov.qrUrl);
+        if (pov.qrLabel) setQrLabel(pov.qrLabel);
+        if (pov.qrPosition) setQrPosition(pov.qrPosition);
+        setTickerEnabled(Boolean(pov.tickerEnabled));
+        if (pov.tickerText) setTickerText(pov.tickerText);
+      }
+      setAiNote(data.plan.summary || 'AI đã điền sẵn nội dung song ngữ — bạn xem hình TV bên phải rồi bấm Lưu nhé!');
+    } catch {
+      setAiNote('Lỗi kết nối tới trợ lý AI.');
+    } finally {
+      setAiLoading(false);
+    }
+  }
 
   const previewFlash: FlashNoticeConfig = {
     enabled: flashEnabled && Boolean(flashTitle.trim()),
@@ -158,6 +211,41 @@ export function MarketingOverlayModal({ screen, onClose, onSave }: Props) {
         <div className="grid gap-5 lg:grid-cols-12">
           {/* Left 7 cols: Controls */}
           <div className="space-y-4 lg:col-span-7">
+            {/* UNIFIED AI HELPER BAR */}
+            <section className="rounded-2xl border border-[#D4A853]/35 bg-[#D4A853]/8 p-3.5 space-y-2.5">
+              <div className="flex items-center gap-2">
+                <Sparkles className="h-4 w-4 text-[#E8C77B]" />
+                <h4 className="text-xs font-bold text-[#F5DFAC]">
+                  Nhờ AI viết hộ song ngữ Pháp–Việt (nhanh 3 giây)
+                </h4>
+              </div>
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <input
+                  type="text"
+                  value={aiPrompt}
+                  onChange={(e) => setAiPrompt(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      void handleAskAi();
+                    }
+                  }}
+                  placeholder="VD: Chiều nay còn nhiều bánh bông lan, giảm 20% tới 20h..."
+                  className="min-h-[40px] min-w-0 flex-1 rounded-xl border border-white/12 bg-[#090B0F] px-3 py-2 text-xs text-white placeholder-zinc-400 outline-none focus:border-[#D4A853]"
+                />
+                <button
+                  type="button"
+                  disabled={aiLoading || !aiPrompt.trim()}
+                  onClick={() => void handleAskAi()}
+                  className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#D4A853] px-3.5 py-2 text-xs font-bold text-black hover:bg-[#E8C77B] disabled:opacity-50"
+                >
+                  {aiLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
+                  {aiLoading ? 'Đang viết...' : 'AI Viết Hộ'}
+                </button>
+              </div>
+              {aiNote && <p className="text-xs text-emerald-300">{aiNote}</p>}
+            </section>
+
             {/* SECTION A: INSTANT FLASH NOTICE / EMERGENCY OVERRIDE */}
             <section className="rounded-2xl border border-white/10 bg-[#090B0F] p-4 space-y-3">
           <div className="flex items-center justify-between gap-2">
