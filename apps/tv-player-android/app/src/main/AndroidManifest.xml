@@ -17,9 +17,9 @@
         android:allowBackup="true"
         android:banner="@drawable/tv_banner"
         android:hardwareAccelerated="true"
-        android:icon="@drawable/ic_launcher_fg"
+        android:icon="@mipmap/ic_launcher"
         android:label="TYM Screen"
-        android:roundIcon="@drawable/ic_launcher_fg"
+        android:roundIcon="@mipmap/ic_launcher"
         android:supportsRtl="true"
         android:theme="@style/Theme.TYMScreen"
         android:usesCleartextTraffic="true">

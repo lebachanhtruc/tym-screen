@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Lock, MonitorPlay, ShieldCheck, ArrowRight } from 'lucide-react';
+import { Lock, ShieldCheck, ArrowRight } from 'lucide-react';
 import { StudioDashboard } from './StudioDashboard';
 
 export function StudioShell({
@@ -55,10 +55,13 @@ export function StudioShell({
       <div className="pointer-events-none absolute -top-40 left-1/2 h-96 w-96 -translate-x-1/2 rounded-full bg-[#D4A853]/12 blur-3xl" />
 
       <div className="relative w-full max-w-md rounded-2xl border border-white/10 bg-[#11151C]/95 p-8 shadow-2xl backdrop-blur">
-        <div className="mb-6 flex items-center gap-3">
-          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-gradient-to-br from-[#D4A853] to-[#9E7528] text-black shadow-lg shadow-[#D4A853]/20">
-            <MonitorPlay className="h-6 w-6" />
-          </div>
+        <div className="mb-6 flex items-center gap-3.5">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/tym-logo.png"
+            alt="TYM Production"
+            className="h-14 w-14 rounded-2xl shadow-lg shadow-[#D4A853]/15 ring-1 ring-[#D4A853]/30"
+          />
           <div>
             <h1 className="text-xl font-bold tracking-tight text-white">
               TYM Screen <span className="text-[#D4A853]">Studio</span>

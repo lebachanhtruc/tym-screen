@@ -367,9 +367,12 @@ export function StudioDashboard({ onLogout }: { onLogout: () => Promise<void> })
       <header className="sticky top-0 z-30 border-b border-white/8 bg-[#0B0E14]/90 backdrop-blur-md">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-[#D4A853] to-[#9E7528] text-black shadow-md shadow-[#D4A853]/20">
-              <Tv className="h-5 w-5" />
-            </div>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/tym-logo.png"
+              alt="TYM Production"
+              className="h-11 w-11 rounded-xl shadow-md shadow-[#D4A853]/15 ring-1 ring-[#D4A853]/30"
+            />
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="text-base font-bold tracking-tight text-white">

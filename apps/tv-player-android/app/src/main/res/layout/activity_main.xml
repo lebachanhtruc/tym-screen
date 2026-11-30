@@ -22,6 +22,15 @@
         android:orientation="vertical"
         android:padding="40dp">
 
+        <ImageView
+            android:id="@+id/imgBrandLogo"
+            android:layout_width="112dp"
+            android:layout_height="112dp"
+            android:layout_marginBottom="16dp"
+            android:contentDescription="TYM Production Logo"
+            android:scaleType="fitCenter"
+            android:src="@drawable/tym_logo" />
+
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"

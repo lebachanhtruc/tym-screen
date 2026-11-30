@@ -1,0 +1,17 @@
+{
+  "name": "TYM Screen Studio",
+  "short_name": "TYM Screen",
+  "description": "Digital Signage CMS Offline-First bởi TYM Production",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#090B0F",
+  "theme_color": "#090B0F",
+  "icons": [
+    {
+      "src": "/tym-logo.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
