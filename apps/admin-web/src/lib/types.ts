@@ -84,8 +84,30 @@ export interface ScreenSchedule {
   startTime: string;
   /** 24-hour HH:mm string, e.g. "20:00" */
   endTime: string;
+  /** Optional campaign start date YYYY-MM-DD (inclusive) */
+  startDate?: string | null;
+  /** Optional campaign expiry date YYYY-MM-DD (inclusive) */
+  endDate?: string | null;
   priority: number;
   enabled: boolean;
+}
+
+export interface FlashNoticeConfig {
+  enabled: boolean;
+  title: string;
+  message?: string | null;
+  theme: 'gold' | 'urgent' | 'emerald';
+  mode: 'banner' | 'fullscreen';
+  expiresAt?: string | null;
+}
+
+export interface OverlayConfig {
+  qrEnabled: boolean;
+  qrUrl?: string | null;
+  qrLabel?: string | null;
+  qrPosition?: 'bottom-right' | 'bottom-left' | 'top-right';
+  tickerEnabled: boolean;
+  tickerText?: string | null;
 }
 
 export interface ActiveHoursWindow {
@@ -120,6 +142,8 @@ export interface Screen {
   volumePct: number;
   defaultPlaylistId?: string | null;
   activeHours?: ActiveHoursConfig | null;
+  flashNotice?: FlashNoticeConfig | null;
+  overlayConfig?: OverlayConfig | null;
   manifestVersion: number;
   appVersion?: string | null;
   otaPromptAt?: string | null;
@@ -177,6 +201,8 @@ export interface DeviceSyncManifest {
   volumePct: number;
   defaultPlaylistId: string | null;
   activeHours?: ActiveHoursConfig | null;
+  flashNotice?: FlashNoticeConfig | null;
+  overlayConfig?: OverlayConfig | null;
   screenshotRequestedAt?: string | null;
   appUpdate?: AppUpdateInfo | null;
   playlists: SyncManifestPlaylist[];
@@ -187,6 +213,8 @@ export interface DeviceSyncManifest {
     daysOfWeek: number[];
     startTime: string;
     endTime: string;
+    startDate?: string | null;
+    endDate?: string | null;
     priority: number;
     enabled: boolean;
   }[];

@@ -22,6 +22,10 @@ export interface ScheduleRule {
   daysOfWeek: number[];
   startTime: string;
   endTime: string;
+  /** Optional inclusive campaign start date YYYY-MM-DD */
+  startDate?: string | null;
+  /** Optional inclusive campaign end/expiry date YYYY-MM-DD */
+  endDate?: string | null;
   priority: number;
   enabled: boolean;
 }
@@ -55,9 +59,16 @@ export function parseTimeToMinutes(hhmm: string): number {
   return h * 60 + m;
 }
 
-export function getLocalDayAndMinutes(date: Date, timezone: string): { dayOfWeek: number; minutes: number } {
+export function getLocalDayAndMinutes(
+  date: Date,
+  timezone: string
+): { dayOfWeek: number; minutes: number; localDateIso: string } {
+  const tz = timezone || 'America/Toronto';
   const fmt = new Intl.DateTimeFormat('en-US', {
-    timeZone: timezone || 'America/Toronto',
+    timeZone: tz,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
     weekday: 'short',
     hour: '2-digit',
     minute: '2-digit',
@@ -65,18 +76,32 @@ export function getLocalDayAndMinutes(date: Date, timezone: string): { dayOfWeek
   });
   const parts = fmt.formatToParts(date);
   const wd = parts.find((p) => p.type === 'weekday')?.value ?? 'Mon';
+  const yr = parts.find((p) => p.type === 'year')?.value ?? '2026';
+  const mo = parts.find((p) => p.type === 'month')?.value ?? '01';
+  const dy = parts.find((p) => p.type === 'day')?.value ?? '01';
   const hr = Number.parseInt(parts.find((p) => p.type === 'hour')?.value ?? '0', 10);
   const mn = Number.parseInt(parts.find((p) => p.type === 'minute')?.value ?? '0', 10);
   const dayOfWeek = WEEKDAY_MAP[wd] ?? 1;
-  return { dayOfWeek, minutes: (hr % 24) * 60 + mn };
+  return {
+    dayOfWeek,
+    minutes: (hr % 24) * 60 + mn,
+    localDateIso: `${yr}-${mo}-${dy}`,
+  };
 }
 
 export function isScheduleActiveAt(
   rule: ScheduleRule,
   dayOfWeek: number,
-  currentMinutes: number
+  currentMinutes: number,
+  localDateIso?: string
 ): boolean {
   if (!rule.enabled) return false;
+  if (localDateIso) {
+    const sd = rule.startDate?.trim();
+    const ed = rule.endDate?.trim();
+    if (sd && localDateIso < sd) return false;
+    if (ed && localDateIso > ed) return false;
+  }
   const start = parseTimeToMinutes(rule.startTime);
   const end = parseTimeToMinutes(rule.endTime);
 
@@ -106,10 +131,10 @@ export function resolveActivePlaylist(params: {
   now?: Date;
 }): ResolvedSchedule {
   const { schedules, defaultPlaylistId, timezone, now = new Date() } = params;
-  const { dayOfWeek, minutes } = getLocalDayAndMinutes(now, timezone);
+  const { dayOfWeek, minutes, localDateIso } = getLocalDayAndMinutes(now, timezone);
 
   const active = schedules
-    .filter((s) => isScheduleActiveAt(s, dayOfWeek, minutes))
+    .filter((s) => isScheduleActiveAt(s, dayOfWeek, minutes, localDateIso))
     .sort((a, b) => {
       if (b.priority !== a.priority) return b.priority - a.priority;
       return a.id.localeCompare(b.id);

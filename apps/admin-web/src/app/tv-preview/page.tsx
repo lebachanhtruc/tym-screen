@@ -3,6 +3,7 @@
 import { Suspense, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
+import QRCode from 'qrcode';
 import { ArrowLeft, WifiOff, Wifi, Volume2, VolumeX, RotateCw, SkipForward } from 'lucide-react';
 import type { MediaAsset, Playlist, Screen, ScreenSchedule, Venue } from '@/lib/types';
 import { resolveActivePlaylist } from '@/lib/schedule-evaluator';
@@ -23,6 +24,7 @@ function TvPreviewContent() {
   const [index, setIndex] = useState(0);
   const [muted, setMuted] = useState(true);
   const [simulateOffline, setSimulateOffline] = useState(false);
+  const [qrDataUrl, setQrDataUrl] = useState<string>('');
 
   useEffect(() => {
     fetch('/api/state', { cache: 'no-store' })
@@ -78,6 +80,24 @@ function TvPreviewContent() {
 
   const isPortrait = screen ? screen.orientationDeg === 90 || screen.orientationDeg === 270 : true;
   const mediaFitClass = screen?.scaleMode === 'fill' ? 'object-cover' : 'object-contain';
+
+  useEffect(() => {
+    const qrUrl = screen?.overlayConfig?.qrEnabled ? screen.overlayConfig.qrUrl?.trim() : '';
+    if (!qrUrl) {
+      setQrDataUrl('');
+      return;
+    }
+    QRCode.toDataURL(qrUrl, { width: 160, margin: 1 })
+      .then(setQrDataUrl)
+      .catch(() => setQrDataUrl(''));
+  }, [screen?.overlayConfig?.qrEnabled, screen?.overlayConfig?.qrUrl]);
+
+  const activeFlash = useMemo(() => {
+    const fn = screen?.flashNotice;
+    if (!fn || !fn.enabled || !fn.title?.trim()) return null;
+    if (fn.expiresAt && new Date(fn.expiresAt).getTime() <= Date.now()) return null;
+    return fn;
+  }, [screen?.flashNotice]);
 
   return (
     <main className="flex min-h-screen flex-col items-center justify-between bg-[#050608] px-4 py-6 text-white">
@@ -171,6 +191,56 @@ function TvPreviewContent() {
           ) : (
             <div className="flex h-full w-full items-center justify-center p-6 text-center text-xs text-zinc-500">
               TV chưa có clip nào trong Playlist hiện tại.
+            </div>
+          )}
+
+          {/* Live Flash Notice Overlay */}
+          {activeFlash && (
+            <div
+              className={`absolute inset-x-0 z-20 flex flex-col items-center justify-center px-6 py-4 text-center shadow-2xl ${
+                activeFlash.mode === 'fullscreen' ? 'inset-y-0 bg-black/92' : 'top-0'
+              } ${
+                activeFlash.theme === 'urgent'
+                  ? 'border-b-2 border-red-400 bg-red-950/92 text-white'
+                  : activeFlash.theme === 'emerald'
+                    ? 'border-b-2 border-emerald-400 bg-emerald-950/92 text-white'
+                    : 'border-b-2 border-[#D4A853] bg-[#14110B]/95 text-[#F5DFAC]'
+              }`}
+            >
+              <p className="text-lg font-extrabold tracking-wide uppercase sm:text-xl">
+                {activeFlash.title}
+              </p>
+              {activeFlash.message && (
+                <p className="mt-1 text-xs text-zinc-200 sm:text-sm">{activeFlash.message}</p>
+              )}
+            </div>
+          )}
+
+          {/* Dynamic Offline QR Code Overlay */}
+          {qrDataUrl && screen?.overlayConfig?.qrEnabled && (
+            <div
+              className={`absolute z-10 flex flex-col items-center rounded-xl bg-white p-2 shadow-2xl ${
+                screen.overlayConfig.qrPosition === 'top-right'
+                  ? 'top-3 right-3'
+                  : screen.overlayConfig.qrPosition === 'bottom-left'
+                    ? 'bottom-12 left-3'
+                    : 'bottom-12 right-3'
+              }`}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={qrDataUrl} alt="QR Code" className="h-20 w-20" />
+              {screen.overlayConfig.qrLabel && (
+                <span className="mt-1 max-w-[96px] text-center text-[9px] font-bold leading-tight text-black">
+                  {screen.overlayConfig.qrLabel}
+                </span>
+              )}
+            </div>
+          )}
+
+          {/* Scrolling Ticker Bar */}
+          {screen?.overlayConfig?.tickerEnabled && screen.overlayConfig.tickerText && (
+            <div className="absolute inset-x-0 bottom-0 z-10 border-t border-[#D4A853]/50 bg-black/88 px-4 py-2 text-xs font-semibold text-[#F5DFAC] truncate">
+              {screen.overlayConfig.tickerText}
             </div>
           )}
 

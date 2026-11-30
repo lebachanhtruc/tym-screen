@@ -12,6 +12,111 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent" />
 
+    <!-- Dynamic Offline QR Code Card Overlay (bottom-right / bottom-left / top-right) -->
+    <LinearLayout
+        android:id="@+id/qrOverlayCard"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|end"
+        android:layout_margin="20dp"
+        android:background="#F8FFFFFF"
+        android:elevation="8dp"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:padding="10dp"
+        android:visibility="gone">
+
+        <ImageView
+            android:id="@+id/imgQrCode"
+            android:layout_width="116dp"
+            android:layout_height="116dp"
+            android:contentDescription="QR Code"
+            android:scaleType="fitCenter" />
+
+        <TextView
+            android:id="@+id/txtQrLabel"
+            android:layout_width="116dp"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:ellipsize="end"
+            android:gravity="center"
+            android:maxLines="2"
+            android:textColor="#090B0F"
+            android:textSize="11sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <!-- Bottom Scrolling Ticker Bar -->
+    <LinearLayout
+        android:id="@+id/tickerContainer"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:background="#E6090B0F"
+        android:elevation="6dp"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="2dp"
+            android:background="#D4A853" />
+
+        <TextView
+            android:id="@+id/txtTicker"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="marquee"
+            android:focusable="true"
+            android:focusableInTouchMode="true"
+            android:marqueeRepeatLimit="marquee_forever"
+            android:paddingStart="24dp"
+            android:paddingTop="10dp"
+            android:paddingEnd="24dp"
+            android:paddingBottom="10dp"
+            android:scrollHorizontally="true"
+            android:singleLine="true"
+            android:textColor="#F5DFAC"
+            android:textSize="18sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <!-- Instant Flash Notice / Emergency Override Banner or Fullscreen Card -->
+    <LinearLayout
+        android:id="@+id/flashNoticeOverlay"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top"
+        android:background="#F014110B"
+        android:elevation="12dp"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:paddingStart="36dp"
+        android:paddingTop="22dp"
+        android:paddingEnd="36dp"
+        android:paddingBottom="22dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/txtFlashTitle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:letterSpacing="0.06"
+            android:textColor="#F5DFAC"
+            android:textSize="32sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/txtFlashMessage"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:gravity="center"
+            android:textColor="#F3F4F6"
+            android:textSize="20sp" />
+    </LinearLayout>
+
     <!-- Pairing / Onboarding Overlay (shown when unpaired or waiting for first sync) -->
     <LinearLayout
         android:id="@+id/pairingOverlay"

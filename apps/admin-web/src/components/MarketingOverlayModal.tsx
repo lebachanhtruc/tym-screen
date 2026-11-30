@@ -1,0 +1,351 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import QRCode from 'qrcode';
+import { Megaphone, QrCode, Type, X, Zap } from 'lucide-react';
+import type { FlashNoticeConfig, OverlayConfig, Screen } from '@/lib/types';
+
+interface Props {
+  screen: Screen;
+  onClose: () => void;
+  onSave: (payload: {
+    flashNotice: FlashNoticeConfig;
+    overlayConfig: OverlayConfig;
+  }) => Promise<void>;
+}
+
+const QUICK_PRESETS: {
+  label: string;
+  title: string;
+  message: string;
+  theme: 'gold' | 'urgent' | 'emerald';
+  mode: 'banner' | 'fullscreen';
+}[] = [
+  {
+    label: 'Hết món tạm thời',
+    title: 'TẠM HẾT BÁNH MÌ ĐẶC BIỆT',
+    message: 'Mẻ mới sẽ ra lò trong ít phút · Xin cảm ơn quý khách!',
+    theme: 'urgent',
+    mode: 'banner',
+  },
+  {
+    label: 'Flash Sale -20%',
+    title: 'FLASH SALE GIẢM 20% BÁNH CUỐI NGÀY',
+    message: 'Áp dụng ngay tại quầy đến hết giờ mở cửa hôm nay!',
+    theme: 'gold',
+    mode: 'banner',
+  },
+  {
+    label: 'Đóng cửa sớm',
+    title: 'HÔM NAY QUÁN ĐÓNG CỬA SỚM LÚC 18:00',
+    message: 'Cảm ơn quý khách đã ủng hộ · Hẹn gặp lại ngày mai!',
+    theme: 'urgent',
+    mode: 'fullscreen',
+  },
+];
+
+export function MarketingOverlayModal({ screen, onClose, onSave }: Props) {
+  const fn = screen.flashNotice;
+  const ov = screen.overlayConfig;
+
+  const [flashEnabled, setFlashEnabled] = useState(Boolean(fn?.enabled));
+  const [flashTitle, setFlashTitle] = useState(fn?.title || '');
+  const [flashMessage, setFlashMessage] = useState(fn?.message || '');
+  const [flashTheme, setFlashTheme] = useState<'gold' | 'urgent' | 'emerald'>(fn?.theme || 'gold');
+  const [flashMode, setFlashMode] = useState<'banner' | 'fullscreen'>(fn?.mode || 'banner');
+  const [expireMinutes, setExpireMinutes] = useState<number>(0);
+
+  const [qrEnabled, setQrEnabled] = useState(Boolean(ov?.qrEnabled));
+  const [qrUrl, setQrUrl] = useState(ov?.qrUrl || 'https://www.patisseriedzung.ca/#menu');
+  const [qrLabel, setQrLabel] = useState(ov?.qrLabel || 'Quét xem Menu & Đặt trước');
+  const [qrPosition, setQrPosition] = useState<'bottom-right' | 'bottom-left' | 'top-right'>(
+    ov?.qrPosition || 'bottom-right'
+  );
+  const [qrPreviewDataUrl, setQrPreviewDataUrl] = useState<string>('');
+
+  const [tickerEnabled, setTickerEnabled] = useState(Boolean(ov?.tickerEnabled));
+  const [tickerText, setTickerText] = useState(
+    ov?.tickerText || 'Pâtisserie Dzung · Bánh Mì Artisanal & Lẩu Thái Tom-Yum · Đặt tiệc: 514-880-8388'
+  );
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!qrUrl.trim()) {
+      setQrPreviewDataUrl('');
+      return;
+    }
+    QRCode.toDataURL(qrUrl.trim(), { width: 160, margin: 1 })
+      .then(setQrPreviewDataUrl)
+      .catch(() => setQrPreviewDataUrl(''));
+  }, [qrUrl]);
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      const expiresAt =
+        flashEnabled && expireMinutes > 0
+          ? new Date(Date.now() + expireMinutes * 60 * 1000).toISOString()
+          : flashEnabled
+            ? fn?.expiresAt ?? null
+            : null;
+
+      await onSave({
+        flashNotice: {
+          enabled: flashEnabled && Boolean(flashTitle.trim()),
+          title: flashTitle.trim(),
+          message: flashMessage.trim() || null,
+          theme: flashTheme,
+          mode: flashMode,
+          expiresAt,
+        },
+        overlayConfig: {
+          qrEnabled: qrEnabled && Boolean(qrUrl.trim()),
+          qrUrl: qrUrl.trim() || null,
+          qrLabel: qrLabel.trim() || null,
+          qrPosition,
+          tickerEnabled: tickerEnabled && Boolean(tickerText.trim()),
+          tickerText: tickerText.trim() || null,
+        },
+      });
+      onClose();
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div
+      onClick={onClose}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur"
+    >
+      <form
+        onClick={(e) => e.stopPropagation()}
+        onSubmit={handleSubmit}
+        className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-[#D4A853]/35 bg-[#11151C] p-6 shadow-2xl space-y-5"
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#D4A853]/15 text-[#E8C77B] ring-1 ring-[#D4A853]/35">
+              <Megaphone className="h-4 w-4" />
+            </div>
+            <div>
+              <h3 className="text-base font-bold text-white">
+                Thông Báo Tức Thì, QR Code &amp; Chữ Chạy — {screen.name}
+              </h3>
+              <p className="text-xs text-zinc-400">
+                Đẩy thẳng lên TV đang phát 4K trong 60 giây — không cần dựng lại video.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-lg p-1 text-zinc-400 hover:bg-white/10 hover:text-white"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        {/* SECTION A: INSTANT FLASH NOTICE / EMERGENCY OVERRIDE */}
+        <section className="rounded-2xl border border-white/10 bg-[#090B0F] p-4 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Zap className="h-4 w-4 text-amber-400" />
+              <h4 className="text-xs font-bold uppercase tracking-wider text-amber-200">
+                1. Thông Báo Ghi Đè Tức Thì (Flash Notice)
+              </h4>
+            </div>
+            <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold">
+              <input
+                type="checkbox"
+                checked={flashEnabled}
+                onChange={(e) => setFlashEnabled(e.target.checked)}
+                className="h-4 w-4 accent-[#D4A853]"
+              />
+              <span className={flashEnabled ? 'text-emerald-300' : 'text-zinc-400'}>
+                {flashEnabled ? 'ĐANG BẬT' : 'Đang tắt'}
+              </span>
+            </label>
+          </div>
+
+          <div className="flex flex-wrap gap-1.5">
+            {QUICK_PRESETS.map((p) => (
+              <button
+                key={p.label}
+                type="button"
+                onClick={() => {
+                  setFlashEnabled(true);
+                  setFlashTitle(p.title);
+                  setFlashMessage(p.message);
+                  setFlashTheme(p.theme);
+                  setFlashMode(p.mode);
+                }}
+                className="rounded-lg border border-white/12 bg-[#11151C] px-2.5 py-1 text-[11px] font-medium text-zinc-300 hover:border-[#D4A853]/50 hover:text-[#F5DFAC]"
+              >
+                + {p.label}
+              </button>
+            ))}
+          </div>
+
+          <input
+            type="text"
+            value={flashTitle}
+            onChange={(e) => setFlashTitle(e.target.value)}
+            placeholder="Tiêu đề lớn trên TV (VD: FLASH SALE GIẢM 20% BÁNH CUỐI NGÀY)"
+            className="w-full rounded-xl border border-white/12 bg-[#11151C] px-3.5 py-2 text-xs font-semibold text-white placeholder-zinc-500 outline-none focus:border-[#D4A853]"
+          />
+          <input
+            type="text"
+            value={flashMessage}
+            onChange={(e) => setFlashMessage(e.target.value)}
+            placeholder="Nội dung phụ (VD: Áp dụng đến 20:00 hôm nay tại quầy)"
+            className="w-full rounded-xl border border-white/12 bg-[#11151C] px-3.5 py-2 text-xs text-white placeholder-zinc-500 outline-none focus:border-[#D4A853]"
+          />
+
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+            <select
+              value={flashTheme}
+              onChange={(e) => setFlashTheme(e.target.value as 'gold' | 'urgent' | 'emerald')}
+              className="rounded-xl border border-white/12 bg-[#11151C] px-3 py-2 text-xs text-white outline-none focus:border-[#D4A853]"
+            >
+              <option value="gold">Màu Vàng Gold (Khuyến mãi)</option>
+              <option value="urgent">Màu Đỏ (Khẩn cấp / Hết món)</option>
+              <option value="emerald">Màu Xanh (Thông báo mới)</option>
+            </select>
+            <select
+              value={flashMode}
+              onChange={(e) => setFlashMode(e.target.value as 'banner' | 'fullscreen')}
+              className="rounded-xl border border-white/12 bg-[#11151C] px-3 py-2 text-xs text-white outline-none focus:border-[#D4A853]"
+            >
+              <option value="banner">Kiểu Banner nổi phía trên</option>
+              <option value="fullscreen">Kiểu Toàn màn hình (che video)</option>
+            </select>
+            <select
+              value={expireMinutes}
+              onChange={(e) => setExpireMinutes(Number(e.target.value))}
+              className="rounded-xl border border-white/12 bg-[#11151C] px-3 py-2 text-xs text-white outline-none focus:border-[#D4A853]"
+            >
+              <option value={0}>Tự tắt: Không hẹn giờ</option>
+              <option value={30}>Tự tắt sau 30 phút</option>
+              <option value={60}>Tự tắt sau 1 tiếng</option>
+              <option value={120}>Tự tắt sau 2 tiếng</option>
+              <option value={240}>Tự tắt sau 4 tiếng</option>
+            </select>
+          </div>
+        </section>
+
+        {/* SECTION B: DYNAMIC CORNER QR CODE */}
+        <section className="rounded-2xl border border-white/10 bg-[#090B0F] p-4 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <QrCode className="h-4 w-4 text-[#D4A853]" />
+              <h4 className="text-xs font-bold uppercase tracking-wider text-[#F5DFAC]">
+                2. Góc QR Code Động (Tạo trực tiếp Offline trên TV)
+              </h4>
+            </div>
+            <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold">
+              <input
+                type="checkbox"
+                checked={qrEnabled}
+                onChange={(e) => setQrEnabled(e.target.checked)}
+                className="h-4 w-4 accent-[#D4A853]"
+              />
+              <span className={qrEnabled ? 'text-emerald-300' : 'text-zinc-400'}>
+                {qrEnabled ? 'ĐANG HIỆN' : 'Đang ẩn'}
+              </span>
+            </label>
+          </div>
+
+          <div className="flex flex-col gap-3 sm:flex-row">
+            <div className="flex-1 space-y-2.5">
+              <input
+                type="url"
+                value={qrUrl}
+                onChange={(e) => setQrUrl(e.target.value)}
+                placeholder="https://www.patisseriedzung.ca/#menu hoặc link Google Review"
+                className="w-full rounded-xl border border-white/12 bg-[#11151C] px-3 py-2 text-xs text-white placeholder-zinc-500 outline-none focus:border-[#D4A853]"
+              />
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="text"
+                  value={qrLabel}
+                  onChange={(e) => setQrLabel(e.target.value)}
+                  placeholder="Chú thích dưới QR"
+                  className="rounded-xl border border-white/12 bg-[#11151C] px-3 py-2 text-xs text-white placeholder-zinc-500 outline-none focus:border-[#D4A853]"
+                />
+                <select
+                  value={qrPosition}
+                  onChange={(e) =>
+                    setQrPosition(e.target.value as 'bottom-right' | 'bottom-left' | 'top-right')
+                  }
+                  className="rounded-xl border border-white/12 bg-[#11151C] px-3 py-2 text-xs text-white outline-none focus:border-[#D4A853]"
+                >
+                  <option value="bottom-right">Góc dưới phải</option>
+                  <option value="bottom-left">Góc dưới trái</option>
+                  <option value="top-right">Góc trên phải</option>
+                </select>
+              </div>
+            </div>
+            {qrPreviewDataUrl && (
+              <div className="flex shrink-0 flex-col items-center justify-center rounded-xl bg-white p-2 text-center">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={qrPreviewDataUrl} alt="QR Preview" className="h-20 w-20" />
+                <span className="mt-1 max-w-[88px] truncate text-[9px] font-bold text-black">
+                  {qrLabel || 'Quét QR'}
+                </span>
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* SECTION C: SCROLLING BOTTOM TICKER */}
+        <section className="rounded-2xl border border-white/10 bg-[#090B0F] p-4 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Type className="h-4 w-4 text-sky-400" />
+              <h4 className="text-xs font-bold uppercase tracking-wider text-sky-200">
+                3. Dòng Chữ Chạy Chân Màn Hình (Ticker)
+              </h4>
+            </div>
+            <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold">
+              <input
+                type="checkbox"
+                checked={tickerEnabled}
+                onChange={(e) => setTickerEnabled(e.target.checked)}
+                className="h-4 w-4 accent-[#D4A853]"
+              />
+              <span className={tickerEnabled ? 'text-emerald-300' : 'text-zinc-400'}>
+                {tickerEnabled ? 'ĐANG CHẠY' : 'Đang tắt'}
+              </span>
+            </label>
+          </div>
+          <input
+            type="text"
+            value={tickerText}
+            onChange={(e) => setTickerText(e.target.value)}
+            placeholder="Nhập dòng chữ chạy ngang chân TV (Wi-Fi, số đặt tiệc, khuyến mãi...)"
+            className="w-full rounded-xl border border-white/12 bg-[#11151C] px-3.5 py-2 text-xs text-white placeholder-zinc-500 outline-none focus:border-[#D4A853]"
+          />
+        </section>
+
+        <div className="flex justify-end gap-2 pt-1">
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-xl border border-white/12 px-4 py-2 text-xs font-semibold text-zinc-300 hover:bg-white/5"
+          >
+            Hủy
+          </button>
+          <button
+            type="submit"
+            disabled={saving}
+            className="rounded-xl bg-gradient-to-r from-[#D4A853] to-[#B98B35] px-5 py-2 text-xs font-bold text-black shadow-lg shadow-[#D4A853]/15 hover:brightness-110 disabled:opacity-50"
+          >
+            {saving ? 'Đang đẩy lên TV...' : 'Lưu & Đẩy Lên TV Ngay'}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}

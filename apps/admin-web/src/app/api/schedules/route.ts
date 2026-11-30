@@ -10,6 +10,8 @@ export async function POST(req: Request) {
       daysOfWeek?: number[];
       startTime?: string;
       endTime?: string;
+      startDate?: string | null;
+      endDate?: string | null;
       priority?: number;
       enabled?: boolean;
     };
@@ -25,6 +27,22 @@ export async function POST(req: Request) {
     if (!body.startTime || !body.endTime || !timeRe.test(body.startTime) || !timeRe.test(body.endTime)) {
       return NextResponse.json(
         { error: 'Giờ bắt đầu / kết thúc phải có định dạng HH:mm (ví dụ 10:30).' },
+        { status: 400 }
+      );
+    }
+
+    const dateRe = /^\d{4}-\d{2}-\d{2}$/;
+    const startDate = body.startDate?.trim() || null;
+    const endDate = body.endDate?.trim() || null;
+    if ((startDate && !dateRe.test(startDate)) || (endDate && !dateRe.test(endDate))) {
+      return NextResponse.json(
+        { error: 'Ngày bắt đầu / kết thúc phải có định dạng YYYY-MM-DD.' },
+        { status: 400 }
+      );
+    }
+    if (startDate && endDate && startDate > endDate) {
+      return NextResponse.json(
+        { error: 'Ngày bắt đầu không được lớn hơn ngày kết thúc.' },
         { status: 400 }
       );
     }
@@ -47,6 +65,8 @@ export async function POST(req: Request) {
       daysOfWeek: days,
       startTime: body.startTime,
       endTime: body.endTime,
+      startDate,
+      endDate,
       priority: Number.isFinite(body.priority) ? Number(body.priority) : 10,
       enabled: body.enabled ?? true,
     });

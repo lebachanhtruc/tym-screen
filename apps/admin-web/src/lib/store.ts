@@ -6,11 +6,13 @@ import type {
   ActiveHoursConfig,
   AlertSettings,
   DeviceSyncManifest,
+  FlashNoticeConfig,
   HeartbeatPayload,
   LocalStoreData,
   MediaAsset,
   OfflineAlertItem,
   OrientationDeg,
+  OverlayConfig,
   Playlist,
   PlaylistItem,
   ScaleMode,
@@ -356,6 +358,8 @@ export async function getDashboardState(): Promise<{
         volumePct: typeof s.volume_pct === 'number' ? s.volume_pct : 100,
         defaultPlaylistId: s.default_playlist_id,
         activeHours: (s.active_hours as ActiveHoursConfig | null) ?? null,
+        flashNotice: (s.flash_notice as FlashNoticeConfig | null) ?? null,
+        overlayConfig: (s.overlay_config as OverlayConfig | null) ?? null,
         manifestVersion: s.manifest_version,
         appVersion: s.app_version,
         otaPromptAt: s.ota_prompt_at ?? null,
@@ -377,6 +381,8 @@ export async function getDashboardState(): Promise<{
         daysOfWeek: sc.days_of_week,
         startTime: String(sc.start_time).slice(0, 5),
         endTime: String(sc.end_time).slice(0, 5),
+        startDate: sc.start_date ? String(sc.start_date).slice(0, 10) : null,
+        endDate: sc.end_date ? String(sc.end_date).slice(0, 10) : null,
         priority: sc.priority,
         enabled: sc.enabled,
       })),
@@ -862,6 +868,8 @@ export async function updateScreenSettings(
     volumePct?: number;
     defaultPlaylistId?: string | null;
     activeHours?: ActiveHoursConfig | null;
+    flashNotice?: FlashNoticeConfig | null;
+    overlayConfig?: OverlayConfig | null;
     triggerOtaPrompt?: boolean;
     requestScreenshot?: boolean;
     forceBump?: boolean;
@@ -889,6 +897,10 @@ export async function updateScreenSettings(
           patch.defaultPlaylistId !== undefined ? patch.defaultPlaylistId : cur.default_playlist_id,
         active_hours:
           patch.activeHours !== undefined ? patch.activeHours : (cur.active_hours ?? null),
+        flash_notice:
+          patch.flashNotice !== undefined ? patch.flashNotice : (cur.flash_notice ?? null),
+        overlay_config:
+          patch.overlayConfig !== undefined ? patch.overlayConfig : (cur.overlay_config ?? null),
         ota_prompt_at: patch.triggerOtaPrompt ? now : (cur.ota_prompt_at ?? null),
         screenshot_requested_at: patch.requestScreenshot
           ? now
@@ -913,6 +925,8 @@ export async function updateScreenSettings(
       volumePct: typeof data.volume_pct === 'number' ? data.volume_pct : 100,
       defaultPlaylistId: data.default_playlist_id,
       activeHours: (data.active_hours as ActiveHoursConfig | null) ?? null,
+      flashNotice: (data.flash_notice as FlashNoticeConfig | null) ?? null,
+      overlayConfig: (data.overlay_config as OverlayConfig | null) ?? null,
       manifestVersion: data.manifest_version,
       appVersion: data.app_version ?? null,
       otaPromptAt: data.ota_prompt_at ?? null,
@@ -939,6 +953,8 @@ export async function updateScreenSettings(
   if (clampedVol !== undefined) scr.volumePct = clampedVol;
   if (patch.defaultPlaylistId !== undefined) scr.defaultPlaylistId = patch.defaultPlaylistId;
   if (patch.activeHours !== undefined) scr.activeHours = patch.activeHours;
+  if (patch.flashNotice !== undefined) scr.flashNotice = patch.flashNotice;
+  if (patch.overlayConfig !== undefined) scr.overlayConfig = patch.overlayConfig;
   if (patch.triggerOtaPrompt) scr.otaPromptAt = now;
   if (patch.requestScreenshot) scr.screenshotRequestedAt = now;
   scr.manifestVersion += 1;
@@ -961,6 +977,8 @@ export async function createScreenSchedule(
         days_of_week: input.daysOfWeek,
         start_time: input.startTime,
         end_time: input.endTime,
+        start_date: input.startDate || null,
+        end_date: input.endDate || null,
         priority: input.priority,
         enabled: input.enabled,
       })
@@ -975,6 +993,8 @@ export async function createScreenSchedule(
       daysOfWeek: data.days_of_week,
       startTime: String(data.start_time).slice(0, 5),
       endTime: String(data.end_time).slice(0, 5),
+      startDate: data.start_date ? String(data.start_date).slice(0, 10) : null,
+      endDate: data.end_date ? String(data.end_date).slice(0, 10) : null,
       priority: data.priority,
       enabled: data.enabled,
     };
@@ -1043,6 +1063,8 @@ export async function buildDeviceSyncManifest(
       volumePct: typeof s.volume_pct === 'number' ? s.volume_pct : 100,
       defaultPlaylistId: s.default_playlist_id,
       activeHours: (s.active_hours as ActiveHoursConfig | null) ?? null,
+      flashNotice: (s.flash_notice as FlashNoticeConfig | null) ?? null,
+      overlayConfig: (s.overlay_config as OverlayConfig | null) ?? null,
       manifestVersion: s.manifest_version,
       otaPromptAt: s.ota_prompt_at ?? null,
       otaReadyVersion: s.ota_ready_version ?? null,
@@ -1117,6 +1139,8 @@ export async function buildDeviceSyncManifest(
     volumePct: typeof screen.volumePct === 'number' ? screen.volumePct : 100,
     defaultPlaylistId: screen.defaultPlaylistId ?? null,
     activeHours: screen.activeHours ?? null,
+    flashNotice: screen.flashNotice ?? null,
+    overlayConfig: screen.overlayConfig ?? null,
     screenshotRequestedAt: screen.screenshotRequestedAt ?? null,
     appUpdate: {
       versionName: latestRelease.versionName,
@@ -1135,6 +1159,8 @@ export async function buildDeviceSyncManifest(
       daysOfWeek: sc.daysOfWeek,
       startTime: sc.startTime,
       endTime: sc.endTime,
+      startDate: sc.startDate ?? null,
+      endDate: sc.endDate ?? null,
       priority: sc.priority,
       enabled: sc.enabled,
     })),

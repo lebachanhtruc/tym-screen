@@ -1,6 +1,12 @@
 import { NextResponse } from 'next/server';
 import { deleteScreen, updateScreenSettings } from '@/lib/store';
-import type { ActiveHoursConfig, OrientationDeg, ScaleMode } from '@/lib/types';
+import type {
+  ActiveHoursConfig,
+  FlashNoticeConfig,
+  OrientationDeg,
+  OverlayConfig,
+  ScaleMode,
+} from '@/lib/types';
 
 export async function PATCH(
   req: Request,
@@ -17,6 +23,8 @@ export async function PATCH(
       volumePct?: number;
       defaultPlaylistId?: string | null;
       activeHours?: ActiveHoursConfig | null;
+      flashNotice?: FlashNoticeConfig | null;
+      overlayConfig?: OverlayConfig | null;
       triggerOtaPrompt?: boolean;
       requestScreenshot?: boolean;
       forceBump?: boolean;
@@ -81,6 +89,8 @@ export async function PATCH(
       volumePct: body.volumePct !== undefined ? Number(body.volumePct) : undefined,
       defaultPlaylistId: body.defaultPlaylistId,
       activeHours: body.activeHours,
+      flashNotice: body.flashNotice,
+      overlayConfig: body.overlayConfig,
       triggerOtaPrompt: body.triggerOtaPrompt,
       requestScreenshot: body.requestScreenshot,
       forceBump: body.forceBump,

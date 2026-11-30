@@ -2,16 +2,20 @@ package ca.tymproduction.screen
 
 import android.app.AlertDialog
 import android.content.Intent
+import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.text.InputType
+import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
@@ -23,12 +27,14 @@ import androidx.lifecycle.lifecycleScope
 import ca.tymproduction.screen.model.AppUpdateInfo
 import ca.tymproduction.screen.model.DeviceSyncManifest
 import ca.tymproduction.screen.model.HeartbeatPayload
+import ca.tymproduction.screen.player.QrCodeGenerator
 import ca.tymproduction.screen.player.RotatedTexturePlayerView
 import ca.tymproduction.screen.sync.ApiClient
 import ca.tymproduction.screen.sync.DevicePrefs
 import ca.tymproduction.screen.sync.OfflineCacheManager
 import ca.tymproduction.screen.sync.OtaUpdateManager
 import ca.tymproduction.screen.sync.ScheduleResolver
+import java.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -46,6 +52,14 @@ class MainActivity : AppCompatActivity() {
     private lateinit var txtStatus: TextView
     private lateinit var txtServerHint: TextView
     private lateinit var txtHudBadge: TextView
+    private lateinit var qrOverlayCard: LinearLayout
+    private lateinit var imgQrCode: ImageView
+    private lateinit var txtQrLabel: TextView
+    private lateinit var tickerContainer: LinearLayout
+    private lateinit var txtTicker: TextView
+    private lateinit var flashNoticeOverlay: LinearLayout
+    private lateinit var txtFlashTitle: TextView
+    private lateinit var txtFlashMessage: TextView
 
     private lateinit var prefs: DevicePrefs
     private lateinit var apiClient: ApiClient
@@ -56,6 +70,7 @@ class MainActivity : AppCompatActivity() {
     private var activePlaylistId: String? = null
     private var currentlyPlaying: RotatedTexturePlayerView.PlayableEntry? = null
     private var isBlackoutMode: Boolean = false
+    private var lastRenderedQrUrl: String? = null
     private var readyOtaVersion: String? = null
     private var pendingInstallApk: File? = null
     private var pendingInstallUpdate: AppUpdateInfo? = null
@@ -75,6 +90,14 @@ class MainActivity : AppCompatActivity() {
         txtStatus = findViewById(R.id.txtStatus)
         txtServerHint = findViewById(R.id.txtServerHint)
         txtHudBadge = findViewById(R.id.txtHudBadge)
+        qrOverlayCard = findViewById(R.id.qrOverlayCard)
+        imgQrCode = findViewById(R.id.imgQrCode)
+        txtQrLabel = findViewById(R.id.txtQrLabel)
+        tickerContainer = findViewById(R.id.tickerContainer)
+        txtTicker = findViewById(R.id.txtTicker)
+        flashNoticeOverlay = findViewById(R.id.flashNoticeOverlay)
+        txtFlashTitle = findViewById(R.id.txtFlashTitle)
+        txtFlashMessage = findViewById(R.id.txtFlashMessage)
 
         prefs = DevicePrefs(this)
         apiClient = ApiClient()
@@ -483,6 +506,9 @@ class MainActivity : AppCompatActivity() {
                 playerView.enterBlackoutSleep()
                 pairingOverlay.visibility = View.GONE
                 txtHudBadge.visibility = View.GONE
+                qrOverlayCard.visibility = View.GONE
+                tickerContainer.visibility = View.GONE
+                flashNoticeOverlay.visibility = View.GONE
                 blackoutOverlay.visibility = View.VISIBLE
                 setWindowBrightness(0.01f)
             }
@@ -494,6 +520,9 @@ class MainActivity : AppCompatActivity() {
             blackoutOverlay.visibility = View.GONE
             setWindowBrightness(WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE)
         }
+
+        // Apply live Flash Notice, Corner QR Code, and Scrolling Ticker overlays
+        applyMarketingOverlays(manifest)
 
         val resolved = ScheduleResolver.resolveActivePlaylist(
             schedules = manifest.schedules,
@@ -538,6 +567,96 @@ class MainActivity : AppCompatActivity() {
             activePlaylistId = targetPlaylist.id
         }
         playerView.setPlaylist(entries)
+    }
+
+    private fun applyMarketingOverlays(manifest: DeviceSyncManifest) {
+        // 1. Instant Flash Notice / Emergency Override (auto-dismisses offline if expired)
+        val fn = manifest.flashNotice
+        val flashExpired = fn?.expiresAt?.let { iso ->
+            runCatching { Instant.parse(iso).isBefore(Instant.now()) }.getOrDefault(false)
+        } ?: false
+
+        if (fn != null && fn.enabled && fn.title.isNotBlank() && !flashExpired) {
+            txtFlashTitle.text = fn.title.trim()
+            val msg = fn.message?.trim()
+            if (!msg.isNullOrEmpty()) {
+                txtFlashMessage.text = msg
+                txtFlashMessage.visibility = View.VISIBLE
+            } else {
+                txtFlashMessage.visibility = View.GONE
+            }
+            val bgColor = when (fn.theme) {
+                "urgent" -> Color.parseColor("#F27F1D1D")
+                "emerald" -> Color.parseColor("#F2064E3B")
+                else -> Color.parseColor("#F214110B")
+            }
+            val titleColor = when (fn.theme) {
+                "urgent", "emerald" -> Color.WHITE
+                else -> Color.parseColor("#F5DFAC")
+            }
+            flashNoticeOverlay.setBackgroundColor(bgColor)
+            txtFlashTitle.setTextColor(titleColor)
+
+            val lp = flashNoticeOverlay.layoutParams as FrameLayout.LayoutParams
+            lp.height = if (fn.mode == "fullscreen") {
+                FrameLayout.LayoutParams.MATCH_PARENT
+            } else {
+                FrameLayout.LayoutParams.WRAP_CONTENT
+            }
+            lp.gravity = if (fn.mode == "fullscreen") Gravity.CENTER else Gravity.TOP
+            flashNoticeOverlay.layoutParams = lp
+            flashNoticeOverlay.visibility = View.VISIBLE
+        } else {
+            flashNoticeOverlay.visibility = View.GONE
+        }
+
+        // 2. Scrolling Bottom Ticker
+        val ov = manifest.overlayConfig
+        val tickerOn = ov != null && ov.tickerEnabled && !ov.tickerText.isNullOrBlank()
+        if (tickerOn) {
+            val cleanText = ov!!.tickerText!!.trim()
+            val repeated = "$cleanText     ✦     $cleanText     ✦     $cleanText"
+            if (txtTicker.text.toString() != repeated) {
+                txtTicker.text = repeated
+            }
+            tickerContainer.visibility = View.VISIBLE
+            txtTicker.isSelected = true
+        } else {
+            tickerContainer.visibility = View.GONE
+        }
+
+        // 3. Offline Corner QR Code Card
+        val qrOn = ov != null && ov.qrEnabled && !ov.qrUrl.isNullOrBlank()
+        if (qrOn) {
+            val url = ov!!.qrUrl!!.trim()
+            if (lastRenderedQrUrl != url) {
+                val bmp = QrCodeGenerator.generateBitmap(url, 280)
+                if (bmp != null) {
+                    imgQrCode.setImageBitmap(bmp)
+                    lastRenderedQrUrl = url
+                }
+            }
+            val label = ov.qrLabel?.trim()
+            if (!label.isNullOrEmpty()) {
+                txtQrLabel.text = label
+                txtQrLabel.visibility = View.VISIBLE
+            } else {
+                txtQrLabel.visibility = View.GONE
+            }
+            val qrLp = qrOverlayCard.layoutParams as FrameLayout.LayoutParams
+            val dp = resources.displayMetrics.density
+            qrLp.gravity = when (ov.qrPosition) {
+                "top-right" -> Gravity.TOP or Gravity.END
+                "bottom-left" -> Gravity.BOTTOM or Gravity.START
+                else -> Gravity.BOTTOM or Gravity.END
+            }
+            val bottomMarginDp = if (tickerOn && ov.qrPosition != "top-right") 64 else 20
+            qrLp.setMargins((20 * dp).toInt(), (20 * dp).toInt(), (20 * dp).toInt(), (bottomMarginDp * dp).toInt())
+            qrOverlayCard.layoutParams = qrLp
+            qrOverlayCard.visibility = View.VISIBLE
+        } else {
+            qrOverlayCard.visibility = View.GONE
+        }
     }
 
     private fun showTransientHud(message: String) {

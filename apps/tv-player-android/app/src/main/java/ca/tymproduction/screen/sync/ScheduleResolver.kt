@@ -34,8 +34,15 @@ object ScheduleResolver {
         rule: SyncManifestSchedule,
         isoDayOfWeek: Int,
         currentMinutes: Int,
+        localDateIso: String? = null,
     ): Boolean {
         if (!rule.enabled) return false
+        if (!localDateIso.isNullOrBlank()) {
+            val sd = rule.startDate?.trim()
+            val ed = rule.endDate?.trim()
+            if (!sd.isNullOrEmpty() && localDateIso < sd) return false
+            if (!ed.isNullOrEmpty() && localDateIso > ed) return false
+        }
         val start = parseTimeToMinutes(rule.startTime)
         val end = parseTimeToMinutes(rule.endTime)
 
@@ -64,9 +71,10 @@ object ScheduleResolver {
         val local = now.atZone(zone)
         val isoDay = local.dayOfWeek.value // 1=Monday .. 7=Sunday
         val currentMinutes = local.hour * 60 + local.minute
+        val localDateIso = local.toLocalDate().toString() // YYYY-MM-DD
 
         val winner = schedules
-            .filter { isScheduleActiveAt(it, isoDay, currentMinutes) }
+            .filter { isScheduleActiveAt(it, isoDay, currentMinutes, localDateIso) }
             .sortedWith(compareByDescending<SyncManifestSchedule> { it.priority }.thenBy { it.id })
             .firstOrNull()
 

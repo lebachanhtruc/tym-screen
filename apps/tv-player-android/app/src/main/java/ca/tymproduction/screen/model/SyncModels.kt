@@ -56,8 +56,30 @@ data class SyncManifestSchedule(
     val daysOfWeek: List<Int>, // ISO-8601: 1=Monday .. 7=Sunday
     val startTime: String,     // "HH:mm"
     val endTime: String,       // "HH:mm"
+    val startDate: String? = null, // Optional inclusive "YYYY-MM-DD"
+    val endDate: String? = null,   // Optional inclusive "YYYY-MM-DD"
     val priority: Int = 10,
     val enabled: Boolean = true,
+)
+
+@Serializable
+data class FlashNoticeConfig(
+    val enabled: Boolean = false,
+    val title: String = "",
+    val message: String? = null,
+    val theme: String = "gold",   // "gold" | "urgent" | "emerald"
+    val mode: String = "banner",  // "banner" | "fullscreen"
+    val expiresAt: String? = null,
+)
+
+@Serializable
+data class OverlayConfig(
+    val qrEnabled: Boolean = false,
+    val qrUrl: String? = null,
+    val qrLabel: String? = null,
+    val qrPosition: String? = "bottom-right", // "bottom-right" | "bottom-left" | "top-right"
+    val tickerEnabled: Boolean = false,
+    val tickerText: String? = null,
 )
 
 @Serializable
@@ -97,6 +119,8 @@ data class DeviceSyncManifest(
     val volumePct: Int = 100,
     val defaultPlaylistId: String? = null,
     val activeHours: ActiveHoursConfig? = null,
+    val flashNotice: FlashNoticeConfig? = null,
+    val overlayConfig: OverlayConfig? = null,
     val screenshotRequestedAt: String? = null,
     val appUpdate: AppUpdateInfo? = null,
     val playlists: List<SyncManifestPlaylist> = emptyList(),

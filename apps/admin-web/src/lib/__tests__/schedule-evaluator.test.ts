@@ -168,4 +168,49 @@ describe('schedule-evaluator (Dayparting Engine)', () => {
       })
     ).toBe(true);
   });
+
+  it('enforces inclusive campaign startDate and endDate auto-expiry in venue timezone', () => {
+    const christmasPromo: ScheduleRule = {
+      id: 'sched-xmas',
+      name: 'Bánh Giáng Sinh 2026',
+      playlistId: 'pl-xmas',
+      daysOfWeek: [1, 2, 3, 4, 5, 6, 7],
+      startTime: '00:00',
+      endTime: '23:59',
+      startDate: '2026-12-01',
+      endDate: '2026-12-25',
+      priority: 50,
+      enabled: true,
+    };
+
+    // Nov 30 2026 12:00 EST (17:00Z) -> before startDate -> fallback default
+    expect(
+      resolveActivePlaylist({
+        schedules: [christmasPromo],
+        defaultPlaylistId: 'pl-default',
+        timezone: 'America/Toronto',
+        now: new Date('2026-11-30T17:00:00Z'),
+      }).playlistId
+    ).toBe('pl-default');
+
+    // Dec 15 2026 12:00 EST (17:00Z) -> active campaign!
+    expect(
+      resolveActivePlaylist({
+        schedules: [christmasPromo],
+        defaultPlaylistId: 'pl-default',
+        timezone: 'America/Toronto',
+        now: new Date('2026-12-15T17:00:00Z'),
+      }).playlistId
+    ).toBe('pl-xmas');
+
+    // Dec 26 2026 12:00 EST (17:00Z) -> expired -> fallback default!
+    expect(
+      resolveActivePlaylist({
+        schedules: [christmasPromo],
+        defaultPlaylistId: 'pl-default',
+        timezone: 'America/Toronto',
+        now: new Date('2026-12-26T17:00:00Z'),
+      }).playlistId
+    ).toBe('pl-default');
+  });
 });

@@ -37,13 +37,16 @@ import {
   Maximize2,
   Minimize2,
   Pencil,
+  Megaphone,
 } from 'lucide-react';
 import type {
   ActiveHoursConfig,
   AlertSettings,
+  FlashNoticeConfig,
   MediaAsset,
   OfflineAlertItem,
   OrientationDeg,
+  OverlayConfig,
   Playlist,
   ScaleMode,
   Screen,
@@ -60,6 +63,7 @@ import { PairingModal } from './PairingModal';
 import { MediaUploadPanel } from './MediaUploadPanel';
 import { ActiveHoursModal } from './ActiveHoursModal';
 import { AlertSettingsModal } from './AlertSettingsModal';
+import { MarketingOverlayModal } from './MarketingOverlayModal';
 
 type TabKey = 'screens' | 'media' | 'playlists' | 'schedules' | 'venues';
 
@@ -125,6 +129,7 @@ export function StudioDashboard({ onLogout }: { onLogout: () => Promise<void> })
     capturedAt?: string | null;
   } | null>(null);
   const [renamingScreen, setRenamingScreen] = useState<{ id: string; name: string } | null>(null);
+  const [marketingScreen, setMarketingScreen] = useState<Screen | null>(null);
   const [editingVenue, setEditingVenue] = useState<{
     id: string;
     name: string;
@@ -147,6 +152,8 @@ export function StudioDashboard({ onLogout }: { onLogout: () => Promise<void> })
   const [schedDays, setSchedDays] = useState<number[]>([3, 4, 5, 6, 7]);
   const [schedStart, setSchedStart] = useState('15:30');
   const [schedEnd, setSchedEnd] = useState('20:00');
+  const [schedStartDate, setSchedStartDate] = useState('');
+  const [schedEndDate, setSchedEndDate] = useState('');
   const [schedPriority, setSchedPriority] = useState(20);
 
   // Venue form state
@@ -239,6 +246,8 @@ export function StudioDashboard({ onLogout }: { onLogout: () => Promise<void> })
       volumePct?: number;
       defaultPlaylistId?: string | null;
       activeHours?: ActiveHoursConfig | null;
+      flashNotice?: FlashNoticeConfig | null;
+      overlayConfig?: OverlayConfig | null;
       triggerOtaPrompt?: boolean;
       requestScreenshot?: boolean;
       forceBump?: boolean;
@@ -407,12 +416,16 @@ export function StudioDashboard({ onLogout }: { onLogout: () => Promise<void> })
         daysOfWeek: schedDays,
         startTime: schedStart,
         endTime: schedEnd,
+        startDate: schedStartDate || null,
+        endDate: schedEndDate || null,
         priority: schedPriority,
         enabled: true,
       }),
     });
     if (res.ok) {
       setSchedName('');
+      setSchedStartDate('');
+      setSchedEndDate('');
       await fetchState();
       showToast('Đã thêm lịch phát khung giờ mới (TV sẽ tự lưu offline)!');
     } else {
@@ -1081,6 +1094,25 @@ export function StudioDashboard({ onLogout }: { onLogout: () => Promise<void> })
 
                           <button
                             type="button"
+                            onClick={() => setMarketingScreen(screen)}
+                            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                              screen.flashNotice?.enabled ||
+                              screen.overlayConfig?.qrEnabled ||
+                              screen.overlayConfig?.tickerEnabled
+                                ? 'border-[#D4A853]/50 bg-[#D4A853]/18 text-[#F5DFAC] hover:bg-[#D4A853]/28'
+                                : 'border-white/12 bg-[#090B0F] text-zinc-300 hover:border-[#D4A853]/40'
+                            }`}
+                          >
+                            <Megaphone className="h-3.5 w-3.5" />
+                            {screen.flashNotice?.enabled
+                              ? 'Thông báo: BẬT'
+                              : screen.overlayConfig?.qrEnabled || screen.overlayConfig?.tickerEnabled
+                                ? 'QR / Chữ chạy: BẬT'
+                                : 'Thông báo & QR'}
+                          </button>
+
+                          <button
+                            type="button"
                             onClick={() =>
                               void patchScreen(
                                 screen.id,
@@ -1565,6 +1597,32 @@ export function StudioDashboard({ onLogout }: { onLogout: () => Promise<void> })
                   </div>
                 </div>
 
+                {/* Campaign Date Window (Auto Start & Auto Expiry) */}
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="mb-1 block text-xs text-zinc-400">
+                      Ngày bắt đầu (tuỳ chọn)
+                    </label>
+                    <input
+                      type="date"
+                      value={schedStartDate}
+                      onChange={(e) => setSchedStartDate(e.target.value)}
+                      className="w-full rounded-xl border border-white/12 bg-[#090B0F] px-2.5 py-2 text-xs text-white outline-none focus:border-[#D4A853]"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs text-zinc-400">
+                      Ngày tự hết hạn (tuỳ chọn)
+                    </label>
+                    <input
+                      type="date"
+                      value={schedEndDate}
+                      onChange={(e) => setSchedEndDate(e.target.value)}
+                      className="w-full rounded-xl border border-white/12 bg-[#090B0F] px-2.5 py-2 text-xs text-white outline-none focus:border-[#D4A853]"
+                    />
+                  </div>
+                </div>
+
                 <button
                   type="submit"
                   className="w-full rounded-xl bg-gradient-to-r from-[#D4A853] to-[#B98B35] py-2.5 text-xs font-bold text-black shadow-lg shadow-[#D4A853]/15 transition hover:brightness-110"
@@ -1625,6 +1683,11 @@ export function StudioDashboard({ onLogout }: { onLogout: () => Promise<void> })
                               .map((d) => DAY_LABELS.find((x) => x.iso === d)?.label ?? d)
                               .join(', ')}
                           </span>
+                          {(sc.startDate || sc.endDate) && (
+                            <span className="rounded bg-[#D4A853]/15 px-2 py-0.5 font-mono text-[10px] text-[#F5DFAC]">
+                              Chiến dịch: {sc.startDate || 'Ngay lập tức'} → {sc.endDate || 'Không hết hạn'}
+                            </span>
+                          )}
                         </div>
                       </div>
                       <button
@@ -1860,6 +1923,21 @@ export function StudioDashboard({ onLogout }: { onLogout: () => Promise<void> })
             </div>
           </div>
         </div>
+      )}
+
+      {/* Flash Notice + QR Code + Scrolling Ticker Overlay Modal */}
+      {marketingScreen && (
+        <MarketingOverlayModal
+          screen={marketingScreen}
+          onClose={() => setMarketingScreen(null)}
+          onSave={async ({ flashNotice, overlayConfig }) => {
+            await patchScreen(
+              marketingScreen.id,
+              { flashNotice, overlayConfig },
+              `Đã cập nhật Thông báo / QR / Chữ chạy cho ${marketingScreen.name} (đang đồng bộ TV!)`
+            );
+          }}
+        />
       )}
 
       {/* Offline Alert Settings Modal */}

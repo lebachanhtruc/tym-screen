@@ -110,4 +110,35 @@ class ScheduleResolverTest {
         // Disabled -> always awake
         assertTrue(ScheduleResolver.isWithinActiveHours(cfg.copy(enabled = false), "America/Toronto", Instant.parse("2026-07-13T16:05:00Z")))
     }
+
+    @Test
+    fun enforcesCampaignStartAndEndDateAutoExpiryOffline() {
+        val xmasPromo = SyncManifestSchedule(
+            id = "sched-xmas",
+            name = "Bánh Giáng Sinh",
+            playlistId = "pl-xmas",
+            daysOfWeek = listOf(1, 2, 3, 4, 5, 6, 7),
+            startTime = "00:00",
+            endTime = "23:59",
+            startDate = "2026-12-01",
+            endDate = "2026-12-25",
+            priority = 50,
+            enabled = true,
+        )
+        // Nov 30 -> before start -> default
+        assertEquals(
+            "pl-default",
+            ScheduleResolver.resolveActivePlaylist(listOf(xmasPromo), "pl-default", "America/Toronto", Instant.parse("2026-11-30T17:00:00Z")).playlistId
+        )
+        // Dec 15 -> inside campaign -> xmas
+        assertEquals(
+            "pl-xmas",
+            ScheduleResolver.resolveActivePlaylist(listOf(xmasPromo), "pl-default", "America/Toronto", Instant.parse("2026-12-15T17:00:00Z")).playlistId
+        )
+        // Dec 26 -> expired -> default
+        assertEquals(
+            "pl-default",
+            ScheduleResolver.resolveActivePlaylist(listOf(xmasPromo), "pl-default", "America/Toronto", Instant.parse("2026-12-26T17:00:00Z")).playlistId
+        )
+    }
 }
