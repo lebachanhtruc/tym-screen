@@ -21,8 +21,8 @@ android {
         applicationId = "ca.tymproduction.screen"
         minSdk = 24
         targetSdk = 34
-        versionCode = 6
-        versionName = "1.8.0"
+        versionCode = 7
+        versionName = "1.8.1"
 
         // Default server URL (can be changed on TV via remote menu / D-pad center long-press)
         buildConfigField("String", "DEFAULT_SERVER_URL", "\"https://tym-screen.vercel.app\"")

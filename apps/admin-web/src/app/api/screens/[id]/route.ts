@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { requireStudioSession } from '@/lib/auth';
+import { findForbiddenVenueOwnerScreenFields } from '@/lib/security';
 import { deleteScreen, getDashboardState, updateScreenSettings } from '@/lib/store';
 import type {
   ActiveHoursConfig,
@@ -17,16 +18,7 @@ export async function PATCH(
     const { id } = await context.params;
     const { session, errorResponse } = await requireStudioSession();
     if (errorResponse) return errorResponse;
-    if (session.role === 'venue_owner') {
-      const st = await getDashboardState();
-      const target = st.screens.find((s) => s.id === id);
-      if (!target || target.venueId !== session.venueId) {
-        return NextResponse.json(
-          { error: 'Bạn chỉ có quyền điều khiển màn hình TV của quán mình.' },
-          { status: 403 }
-        );
-      }
-    }
+
     const body = (await req.json()) as {
       name?: string;
       venueId?: string;
@@ -46,6 +38,33 @@ export async function PATCH(
       requestScreenshot?: boolean;
       forceBump?: boolean;
     };
+
+    if (session.role === 'venue_owner') {
+      const forbidden = findForbiddenVenueOwnerScreenFields(body as Record<string, unknown>);
+      if (forbidden.length > 0) {
+        return NextResponse.json(
+          { error: `Chỉ TYM Admin mới có quyền thay đổi thuộc tính hệ thống (${forbidden.join(', ')}).` },
+          { status: 403 }
+        );
+      }
+      const st = await getDashboardState();
+      const target = st.screens.find((s) => s.id === id);
+      if (!target || target.venueId !== session.venueId) {
+        return NextResponse.json(
+          { error: 'Bạn chỉ có quyền điều khiển màn hình TV của quán mình.' },
+          { status: 403 }
+        );
+      }
+      if (body.defaultPlaylistId) {
+        const pl = st.playlists.find((p) => p.id === body.defaultPlaylistId);
+        if (!pl || pl.venueId !== session.venueId) {
+          return NextResponse.json(
+            { error: 'Không thể gán Playlist thuộc quán khác cho TV của bạn.' },
+            { status: 403 }
+          );
+        }
+      }
+    }
 
     let orientationDeg: OrientationDeg | undefined;
     if (body.orientationDeg !== undefined) {

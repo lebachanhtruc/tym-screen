@@ -11,13 +11,13 @@ export interface AppReleaseConfig {
 const DEFAULT_R2_PUBLIC_URL = 'https://pub-bd2ddbb9bbed4da4b8f31cdc02d83a32.r2.dev';
 
 const BUILTIN_LATEST_RELEASE: AppReleaseConfig = {
-  versionName: '1.8.0',
-  versionCode: 6,
-  apkUrl: `${DEFAULT_R2_PUBLIC_URL}/downloads/tym-screen-v1.8.0.apk`,
-  sha256: '4c65b26f31407d2060efa9bfbdc6081072640ab7ebfea062052bd80d42dcb582',
-  fileSizeBytes: 5865413,
+  versionName: '1.8.1',
+  versionCode: 7,
+  apkUrl: `${DEFAULT_R2_PUBLIC_URL}/downloads/tym-screen-v1.8.1.apk`,
+  sha256: 'b972b567a72c88050db0f4b3e839e3d57fce4642d57b1d70c39b61a31858f7dc',
+  fileSizeBytes: 5865965,
   releaseNotes:
-    'Bản Release ký số vĩnh viễn TYM Production (5.6 MB) · Trọn bộ Chụp TV, Flash Notice, QR Offline, Watchdog 4h sáng, OTA & Gemini AI',
+    'Bản Bảo Mật Thương Mại v1.8.1 (ký số vĩnh viễn) · Bắt buộc HTTPS + SHA-256 OTA, tắt ADB Backup, UUID 128-bit & toàn bộ tính năng v1.8',
   minOtaVersion: '1.3.0',
 };
 

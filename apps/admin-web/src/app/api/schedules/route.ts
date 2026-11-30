@@ -1,10 +1,10 @@
 import { NextResponse } from 'next/server';
 import { requireStudioSession } from '@/lib/auth';
-import { createScreenSchedule, deleteScreenSchedule } from '@/lib/store';
+import { createScreenSchedule, deleteScreenSchedule, getDashboardState } from '@/lib/store';
 
 export async function POST(req: Request) {
   try {
-    const { errorResponse } = await requireStudioSession();
+    const { session, errorResponse } = await requireStudioSession();
     if (errorResponse) return errorResponse;
     const body = (await req.json()) as {
       screenId?: string;
@@ -24,6 +24,23 @@ export async function POST(req: Request) {
         { error: 'Cần chọn TV, Playlist và tên khung giờ.' },
         { status: 400 }
       );
+    }
+
+    if (session.role === 'venue_owner') {
+      const state = await getDashboardState();
+      const targetScreen = state.screens.find((s) => s.id === body.screenId);
+      const targetPlaylist = state.playlists.find((p) => p.id === body.playlistId);
+      if (
+        !targetScreen ||
+        targetScreen.venueId !== session.venueId ||
+        !targetPlaylist ||
+        targetPlaylist.venueId !== session.venueId
+      ) {
+        return NextResponse.json(
+          { error: 'Bạn chỉ có quyền tạo lịch phát cho TV và Playlist thuộc quán mình.' },
+          { status: 403 }
+        );
+      }
     }
 
     const timeRe = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -85,13 +102,28 @@ export async function POST(req: Request) {
 
 export async function DELETE(req: Request) {
   try {
-    const { errorResponse } = await requireStudioSession();
+    const { session, errorResponse } = await requireStudioSession();
     if (errorResponse) return errorResponse;
     const { searchParams } = new URL(req.url);
     const id = searchParams.get('id');
     if (!id) {
       return NextResponse.json({ error: 'Missing schedule id' }, { status: 400 });
     }
+
+    if (session.role === 'venue_owner') {
+      const state = await getDashboardState();
+      const targetSchedule = state.schedules.find((sc) => sc.id === id);
+      const targetScreen = targetSchedule
+        ? state.screens.find((s) => s.id === targetSchedule.screenId)
+        : null;
+      if (!targetScreen || targetScreen.venueId !== session.venueId) {
+        return NextResponse.json(
+          { error: 'Bạn chỉ có quyền xóa lịch phát thuộc TV của quán mình.' },
+          { status: 403 }
+        );
+      }
+    }
+
     await deleteScreenSchedule(id);
     return NextResponse.json({ deleted: true });
   } catch (err) {

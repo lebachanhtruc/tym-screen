@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import { NextResponse } from 'next/server';
 import { requireStudioSession } from '@/lib/auth';
 import { createMediaUploadTarget } from '@/lib/r2';
+import { isAllowedMediaExtension, isAllowedMediaMimeType } from '@/lib/security';
 
 export async function POST(req: Request) {
   try {
@@ -15,21 +16,24 @@ export async function POST(req: Request) {
     if (!body.filename || !body.mimeType) {
       return NextResponse.json({ error: 'filename and mimeType are required' }, { status: 400 });
     }
-    const allowed = body.mimeType.startsWith('video/') || body.mimeType.startsWith('image/');
-    if (!allowed) {
-      return NextResponse.json({ error: 'Chỉ hỗ trợ file video (.mp4) hoặc ảnh (.jpg, .png, .webp).' }, { status: 400 });
+    if (!isAllowedMediaMimeType(body.mimeType) || !isAllowedMediaExtension(body.filename)) {
+      return NextResponse.json(
+        {
+          error:
+            'Chỉ hỗ trợ file video (.mp4, .mov) hoặc ảnh (.jpg, .png, .webp). Không hỗ trợ SVG/HTML.',
+        },
+        { status: 400 }
+      );
     }
 
-    const ext = body.filename.includes('.')
-      ? body.filename.split('.').pop()!.toLowerCase().replace(/[^a-z0-9]/g, '')
-      : 'bin';
+    const ext = body.filename.split('.').pop()!.toLowerCase().replace(/[^a-z0-9]/g, '');
     const prefix = (body.venueSlug || 'agency').replace(/[^a-z0-9-]/gi, '-').toLowerCase();
     const r2Key = `${prefix}/${Date.now()}-${crypto.randomBytes(6).toString('hex')}.${ext}`;
     const origin = new URL(req.url).origin;
 
     const target = await createMediaUploadTarget({
       r2Key,
-      mimeType: body.mimeType,
+      mimeType: body.mimeType.split(';')[0].trim().toLowerCase(),
       origin,
     });
 

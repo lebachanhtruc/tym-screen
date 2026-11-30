@@ -1,6 +1,11 @@
+import crypto from 'crypto';
 import { NextResponse } from 'next/server';
-import { uploadBufferObject } from '@/lib/r2';
-import { findScreenIdByDeviceToken, recordDeviceScreenshot } from '@/lib/store';
+import { deleteMediaObject, uploadBufferObject } from '@/lib/r2';
+import { detectImageMagicType, extractR2KeyFromPublicUrl } from '@/lib/security';
+import {
+  findScreenScreenshotContextByDeviceToken,
+  recordDeviceScreenshot,
+} from '@/lib/store';
 
 const MAX_SCREENSHOT_BYTES = 2 * 1024 * 1024; // 2 MB cap
 
@@ -11,14 +16,10 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Missing X-Device-Token header' }, { status: 401 });
     }
 
-    const screenId = await findScreenIdByDeviceToken(deviceToken);
-    if (!screenId) {
+    const screenCtx = await findScreenScreenshotContextByDeviceToken(deviceToken);
+    if (!screenCtx) {
       return NextResponse.json({ error: 'Invalid or revoked device token' }, { status: 401 });
     }
-
-    const rawMime = (req.headers.get('content-type') || 'image/jpeg').split(';')[0].trim();
-    const mimeType = rawMime === 'image/png' ? 'image/png' : 'image/jpeg';
-    const ext = mimeType === 'image/png' ? 'png' : 'jpg';
 
     const arrBuf = await req.arrayBuffer();
     if (!arrBuf || arrBuf.byteLength < 64) {
@@ -28,21 +29,39 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Screenshot exceeds 2 MB limit' }, { status: 413 });
     }
 
+    const buf = Buffer.from(arrBuf);
+    const detectedMime = detectImageMagicType(buf);
+    if (!detectedMime) {
+      return NextResponse.json(
+        { error: 'Invalid image payload (only verified JPEG or PNG screenshots are accepted)' },
+        { status: 400 }
+      );
+    }
+
+    const ext = detectedMime === 'image/png' ? 'png' : 'jpg';
     const url = new URL(req.url);
     const origin = `${url.protocol}//${url.host}`;
-    const r2Key = `screenshots/${screenId}/latest.${ext}`;
+    // Unguessable random key prevents public screenshot scraping by screenId
+    const nonce = crypto.randomBytes(12).toString('hex');
+    const r2Key = `screenshots/${screenCtx.screenId}/${nonce}.${ext}`;
+
     const { publicUrl } = await uploadBufferObject({
       r2Key,
-      buffer: Buffer.from(arrBuf),
-      mimeType,
+      buffer: buf,
+      mimeType: detectedMime,
       origin,
       cacheControl: 'no-cache, max-age=0',
     });
 
-    const bustedUrl = `${publicUrl}${publicUrl.includes('?') ? '&' : '?'}t=${Date.now()}`;
-    await recordDeviceScreenshot(deviceToken, bustedUrl);
+    await recordDeviceScreenshot(deviceToken, publicUrl);
 
-    return NextResponse.json({ ok: true, screenshotUrl: bustedUrl });
+    // Best-effort cleanup of previous screenshot object so R2 stays lean
+    const oldKey = extractR2KeyFromPublicUrl(screenCtx.previousScreenshotUrl);
+    if (oldKey && oldKey !== r2Key && oldKey.startsWith(`screenshots/${screenCtx.screenId}/`)) {
+      deleteMediaObject(oldKey).catch(() => undefined);
+    }
+
+    return NextResponse.json({ ok: true, screenshotUrl: publicUrl });
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : 'Screenshot upload failed' },

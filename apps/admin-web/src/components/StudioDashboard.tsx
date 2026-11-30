@@ -996,19 +996,21 @@ export function StudioDashboard({ onLogout }: { onLogout: () => Promise<void> })
                                 #{t}
                               </span>
                             ))}
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setEditingTagsScreen({
-                                  id: screen.id,
-                                  name: screen.name,
-                                  raw: (screen.tags ?? []).join(', '),
-                                })
-                              }
-                              className="rounded-md border border-dashed border-white/15 px-1.5 py-0.5 text-[10px] text-zinc-400 hover:border-[#D4A853]/50 hover:text-[#F5DFAC]"
-                            >
-                              + Tag
-                            </button>
+                            {isAdmin && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setEditingTagsScreen({
+                                    id: screen.id,
+                                    name: screen.name,
+                                    raw: (screen.tags ?? []).join(', '),
+                                  })
+                                }
+                                className="rounded-md border border-dashed border-white/15 px-1.5 py-0.5 text-[10px] text-zinc-400 hover:border-[#D4A853]/50 hover:text-[#F5DFAC]"
+                              >
+                                + Tag
+                              </button>
+                            )}
                           </div>
                         </div>
 
@@ -1038,23 +1040,27 @@ export function StudioDashboard({ onLogout }: { onLogout: () => Promise<void> })
                             <ExternalLink className="h-3 w-3 opacity-70" />
                           </Link>
 
-                          <button
-                            type="button"
-                            onClick={() => setRenamingScreen({ id: screen.id, name: screen.name })}
-                            title="Đổi tên TV"
-                            className="rounded-xl border border-white/10 bg-[#090B0F] p-2 text-zinc-400 transition hover:border-white/25 hover:text-white"
-                          >
-                            <Pencil className="h-3.5 w-3.5" />
-                          </button>
+                          {isAdmin && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => setRenamingScreen({ id: screen.id, name: screen.name })}
+                                title="Đổi tên TV"
+                                className="rounded-xl border border-white/10 bg-[#090B0F] p-2 text-zinc-400 transition hover:border-white/25 hover:text-white"
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                              </button>
 
-                          <button
-                            type="button"
-                            onClick={() => void handleDeleteScreen(screen)}
-                            title="Ngắt ghép & xóa TV"
-                            className="rounded-xl border border-white/10 bg-[#090B0F] p-2 text-zinc-500 transition hover:border-red-500/40 hover:text-red-400"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
+                              <button
+                                type="button"
+                                onClick={() => void handleDeleteScreen(screen)}
+                                title="Ngắt ghép & xóa TV"
+                                className="rounded-xl border border-white/10 bg-[#090B0F] p-2 text-zinc-500 transition hover:border-red-500/40 hover:text-red-400"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </>
+                          )}
                         </div>
                       </div>
 
@@ -1181,31 +1187,34 @@ export function StudioDashboard({ onLogout }: { onLogout: () => Promise<void> })
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <span className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-400">
                             <RotateCw className="h-3.5 w-3.5 text-[#D4A853]" />
-                            Xoay màn hình từ xa:
+                            {isAdmin ? 'Xoay màn hình & Tỷ lệ:' : 'Tỷ lệ hiển thị TV:'}
                           </span>
                           <div className="flex flex-wrap items-center gap-1.5">
-                            {([0, 90, 180, 270] as OrientationDeg[]).map((deg) => (
-                              <button
-                                key={deg}
-                                type="button"
-                                onClick={() =>
-                                  void patchScreen(
-                                    screen.id,
-                                    { orientationDeg: deg },
-                                    `Đã đổi góc xoay ${screen.name} sang ${deg}° (v${screen.manifestVersion + 1})`
-                                  )
-                                }
-                                className={`rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${
-                                  screen.orientationDeg === deg
-                                    ? 'border-[#D4A853] bg-[#D4A853]/20 text-[#F5DFAC]'
-                                    : 'border-white/10 bg-[#090B0F] text-zinc-400 hover:border-white/25'
-                                }`}
-                              >
-                                {deg}°
-                              </button>
-                            ))}
-
-                            <span className="mx-1 h-4 w-px bg-white/10" />
+                            {isAdmin && (
+                              <>
+                                {([0, 90, 180, 270] as OrientationDeg[]).map((deg) => (
+                                  <button
+                                    key={deg}
+                                    type="button"
+                                    onClick={() =>
+                                      void patchScreen(
+                                        screen.id,
+                                        { orientationDeg: deg },
+                                        `Đã đổi góc xoay ${screen.name} sang ${deg}° (v${screen.manifestVersion + 1})`
+                                      )
+                                    }
+                                    className={`rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${
+                                      screen.orientationDeg === deg
+                                        ? 'border-[#D4A853] bg-[#D4A853]/20 text-[#F5DFAC]'
+                                        : 'border-white/10 bg-[#090B0F] text-zinc-400 hover:border-white/25'
+                                    }`}
+                                  >
+                                    {deg}°
+                                  </button>
+                                ))}
+                                <span className="mx-1 h-4 w-px bg-white/10" />
+                              </>
+                            )}
 
                             <button
                               type="button"
@@ -1358,27 +1367,29 @@ export function StudioDashboard({ onLogout }: { onLogout: () => Promise<void> })
                                 : 'Thông báo & QR'}
                           </button>
 
-                          <button
-                            type="button"
-                            onClick={() =>
-                              void patchScreen(
-                                screen.id,
-                                { pixelShiftEnabled: !screen.pixelShiftEnabled },
+                          {isAdmin && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void patchScreen(
+                                  screen.id,
+                                  { pixelShiftEnabled: !screen.pixelShiftEnabled },
+                                  screen.pixelShiftEnabled
+                                    ? `Đã tắt chống lưu ảnh (Pixel Shift) trên ${screen.name}`
+                                    : `Đã bật chống lưu ảnh (±3px mỗi 10 phút) bảo vệ tấm nền ${screen.name}`
+                                )
+                              }
+                              title="Dịch nhẹ khung hình ±3px mỗi 10 phút giúp chống lưu ảnh/cháy tấm nền khi chiếu menu tĩnh"
+                              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
                                 screen.pixelShiftEnabled
-                                  ? `Đã tắt chống lưu ảnh (Pixel Shift) trên ${screen.name}`
-                                  : `Đã bật chống lưu ảnh (±3px mỗi 10 phút) bảo vệ tấm nền ${screen.name}`
-                              )
-                            }
-                            title="Dịch nhẹ khung hình ±3px mỗi 10 phút giúp chống lưu ảnh/cháy tấm nền khi chiếu menu tĩnh"
-                            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
-                              screen.pixelShiftEnabled
-                                ? 'border-emerald-500/40 bg-emerald-500/12 text-emerald-300'
-                                : 'border-white/12 bg-[#090B0F] text-zinc-300 hover:border-emerald-500/40'
-                            }`}
-                          >
-                            <Sparkles className="h-3.5 w-3.5" />
-                            {screen.pixelShiftEnabled ? 'Chống lưu ảnh: BẬT' : 'Chống lưu ảnh'}
-                          </button>
+                                  ? 'border-emerald-500/40 bg-emerald-500/12 text-emerald-300'
+                                  : 'border-white/12 bg-[#090B0F] text-zinc-300 hover:border-emerald-500/40'
+                              }`}
+                            >
+                              <Sparkles className="h-3.5 w-3.5" />
+                              {screen.pixelShiftEnabled ? 'Chống lưu ảnh: BẬT' : 'Chống lưu ảnh'}
+                            </button>
+                          )}
 
                           <button
                             type="button"
@@ -1413,8 +1424,8 @@ export function StudioDashboard({ onLogout }: { onLogout: () => Promise<void> })
                           </div>
                         </div>
 
-                        {/* OTA Firmware / App Update Banner when TV is behind latest release */}
-                        {outdated && latestRelease && (
+                        {/* OTA Firmware / App Update Banner when TV is behind latest release (Admin only) */}
+                        {isAdmin && outdated && latestRelease && (
                           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-400/25 bg-amber-500/10 px-3 py-2.5">
                             <div className="min-w-0 flex-1">
                               <p className="text-xs font-semibold text-amber-200">

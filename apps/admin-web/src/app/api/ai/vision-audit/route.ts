@@ -3,6 +3,7 @@ import { requireStudioSession } from '@/lib/auth';
 import { getDashboardState, saveScreenVisionAudit } from '@/lib/store';
 import { auditScreenScreenshotWithVision, isGeminiConfigured } from '@/lib/gemini-ai';
 import { isWithinActiveHours, resolveActivePlaylist } from '@/lib/schedule-evaluator';
+import { isTrustedScreenshotUrl } from '@/lib/security';
 
 export async function POST(req: Request) {
   try {
@@ -29,6 +30,13 @@ export async function POST(req: Request) {
     if (!screen.lastScreenshotUrl) {
       return NextResponse.json(
         { error: 'TV chưa có ảnh chụp thật nào. Vui lòng bấm nút "Chụp TV" trước rồi chạy AI Kiểm Tra.' },
+        { status: 400 }
+      );
+    }
+    const requestOrigin = new URL(req.url).origin;
+    if (!isTrustedScreenshotUrl(screen.lastScreenshotUrl, requestOrigin)) {
+      return NextResponse.json(
+        { error: 'URL ảnh chụp TV không thuộc nguồn lưu trữ TYM Screen hợp lệ.' },
         { status: 400 }
       );
     }

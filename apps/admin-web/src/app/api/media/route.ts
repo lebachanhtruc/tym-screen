@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { requireStudioSession } from '@/lib/auth';
-import { deleteMediaAsset, registerMediaAsset } from '@/lib/store';
+import { isAllowedMediaMimeType } from '@/lib/security';
+import { deleteMediaAsset, getDashboardState, registerMediaAsset } from '@/lib/store';
 import { deleteMediaObject } from '@/lib/r2';
 import type { MediaType } from '@/lib/types';
 
@@ -24,6 +25,12 @@ export async function POST(req: Request) {
 
     if (!body.title || !body.r2Key || !body.publicUrl || !body.sha256) {
       return NextResponse.json({ error: 'Missing required media metadata' }, { status: 400 });
+    }
+    if (!isAllowedMediaMimeType(body.mimeType)) {
+      return NextResponse.json(
+        { error: 'Định dạng media không hợp lệ. Chỉ hỗ trợ MP4, MOV, JPG, PNG, WebP.' },
+        { status: 400 }
+      );
     }
 
     const asset = await registerMediaAsset({
@@ -51,12 +58,24 @@ export async function POST(req: Request) {
 
 export async function DELETE(req: Request) {
   try {
-    const { errorResponse } = await requireStudioSession();
+    const { session, errorResponse } = await requireStudioSession();
     if (errorResponse) return errorResponse;
     const id = new URL(req.url).searchParams.get('id');
     if (!id) {
       return NextResponse.json({ error: 'Missing id' }, { status: 400 });
     }
+
+    if (session.role === 'venue_owner') {
+      const state = await getDashboardState();
+      const target = state.mediaAssets.find((m) => m.id === id);
+      if (!target || target.venueId !== session.venueId) {
+        return NextResponse.json(
+          { error: 'Bạn chỉ có quyền xóa video/ảnh của quán mình.' },
+          { status: 403 }
+        );
+      }
+    }
+
     const deleted = await deleteMediaAsset(id);
     if (!deleted) {
       return NextResponse.json({ error: 'Media not found' }, { status: 404 });

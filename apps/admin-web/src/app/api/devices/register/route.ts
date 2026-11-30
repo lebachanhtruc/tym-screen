@@ -1,21 +1,38 @@
 import { NextResponse } from 'next/server';
+import { checkRateLimit, getClientIp } from '@/lib/rate-limit';
 import { registerPendingDevice } from '@/lib/store';
+
+const REGISTER_MAX_PER_HOUR = 20;
+const REGISTER_WINDOW_MS = 60 * 60 * 1000;
 
 export async function POST(req: Request) {
   try {
+    const ip = getClientIp(req);
+    const rl = checkRateLimit(`devreg:${ip}`, REGISTER_MAX_PER_HOUR, REGISTER_WINDOW_MS);
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: 'Too many device registration requests. Try again later.' },
+        {
+          status: 429,
+          headers: { 'Retry-After': String(rl.retryAfterSec) },
+        }
+      );
+    }
+
     const body = (await req.json()) as {
       deviceUuid?: string;
       appVersion?: string;
     };
-    if (!body.deviceUuid || body.deviceUuid.trim().length < 6) {
+    const uuid = body.deviceUuid?.trim() ?? '';
+    if (uuid.length < 6 || uuid.length > 128) {
       return NextResponse.json(
-        { error: 'deviceUuid is required (min 6 chars)' },
+        { error: 'deviceUuid is required (6-128 chars)' },
         { status: 400 }
       );
     }
 
     const result = await registerPendingDevice({
-      deviceUuid: body.deviceUuid.trim(),
+      deviceUuid: uuid,
       appVersion: body.appVersion,
     });
 

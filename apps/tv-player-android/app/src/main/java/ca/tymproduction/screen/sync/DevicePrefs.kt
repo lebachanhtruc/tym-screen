@@ -17,7 +17,8 @@ class DevicePrefs(private val context: Context) {
     fun getOrCreateDeviceUuid(): String {
         val existing = prefs.getString(KEY_DEVICE_UUID, null)
         if (!existing.isNullOrBlank()) return existing
-        val created = "tym-tv-${UUID.randomUUID().toString().take(12)}"
+        // Full 128-bit UUIDv4 prevents guessing/polling pending device claim endpoints
+        val created = "tym-tv-${UUID.randomUUID()}"
         prefs.edit().putString(KEY_DEVICE_UUID, created).apply()
         return created
     }

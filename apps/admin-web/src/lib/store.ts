@@ -1495,20 +1495,35 @@ export async function deleteVenue(venueId: string): Promise<boolean> {
 }
 
 export async function findScreenIdByDeviceToken(plainDeviceToken: string): Promise<string | null> {
+  const ctx = await findScreenScreenshotContextByDeviceToken(plainDeviceToken);
+  return ctx?.screenId ?? null;
+}
+
+export async function findScreenScreenshotContextByDeviceToken(
+  plainDeviceToken: string
+): Promise<{ screenId: string; previousScreenshotUrl: string | null } | null> {
   const tokenHash = hashToken(plainDeviceToken);
   const sb = getSupabaseAdmin();
   if (sb) {
     const { data } = await sb
       .from('screens')
-      .select('id')
+      .select('id, last_screenshot_url')
       .eq('device_token_hash', tokenHash)
       .eq('status', 'paired')
       .maybeSingle();
-    return data?.id ?? null;
+    if (!data) return null;
+    return {
+      screenId: data.id,
+      previousScreenshotUrl: (data.last_screenshot_url as string | null) ?? null,
+    };
   }
   const store = readLocalStore();
   const scr = store.screens.find((s) => s.deviceTokenHash === tokenHash && s.status === 'paired');
-  return scr?.id ?? null;
+  if (!scr) return null;
+  return {
+    screenId: scr.id,
+    previousScreenshotUrl: scr.lastScreenshotUrl ?? null,
+  };
 }
 
 export async function recordDeviceScreenshot(

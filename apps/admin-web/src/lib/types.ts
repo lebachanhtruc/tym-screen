@@ -21,6 +21,8 @@ export interface StudioSession {
   email: string;
   displayName: string;
   venueId: string | null;
+  /** Server-enforced expiry timestamp (epoch ms) */
+  exp?: number;
 }
 
 export interface ProofOfPlayScreenSummary {
@@ -55,6 +57,7 @@ export interface ProofOfPlayReport {
 export interface AlertSettings {
   offlineThresholdMin: number;
   telegramBotToken?: string | null;
+  hasTelegramBotToken?: boolean;
   telegramChatId?: string | null;
   webhookUrl?: string | null;
 }

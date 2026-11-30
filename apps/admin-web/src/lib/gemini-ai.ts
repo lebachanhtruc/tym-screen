@@ -1,4 +1,5 @@
 import { GoogleGenAI } from '@google/genai';
+import { detectImageMagicType } from './security';
 import type {
   FlashNoticeConfig,
   OverlayConfig,
@@ -329,12 +330,19 @@ export async function auditScreenScreenshotWithVision(params: {
     };
   }
 
-  const imgResp = await fetch(params.screenshotUrl, { cache: 'no-store' });
+  const imgResp = await fetch(params.screenshotUrl, {
+    cache: 'no-store',
+    redirect: 'error',
+  });
   if (!imgResp.ok) {
     throw new Error(`Không tải được ảnh chụp TV để AI kiểm tra (HTTP ${imgResp.status}).`);
   }
-  const mimeType = (imgResp.headers.get('content-type') || 'image/jpeg').split(';')[0].trim();
   const bytes = Buffer.from(await imgResp.arrayBuffer());
+  const detectedMime = detectImageMagicType(bytes);
+  if (!detectedMime) {
+    throw new Error('Ảnh chụp TV không đúng định dạng JPEG/PNG hợp lệ.');
+  }
+  const mimeType = detectedMime;
   const base64 = bytes.toString('base64');
 
   const promptText = `Audit this live digital signage TV screenshot for restaurant "${params.venueName}", screen "${params.screenName}".

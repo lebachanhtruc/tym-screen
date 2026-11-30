@@ -1,12 +1,14 @@
 import crypto from 'crypto';
 import fs from 'fs';
 import { NextResponse } from 'next/server';
-import { resolveSafeLocalMediaPath } from '@/lib/r2';
+import { requireStudioSession } from '@/lib/auth';
+import { isR2Configured, resolveSafeLocalMediaPath } from '@/lib/r2';
+import { isAllowedMediaExtension } from '@/lib/security';
 
 function guessContentType(key: string): string {
   const low = key.toLowerCase();
   if (low.endsWith('.mp4')) return 'video/mp4';
-  if (low.endsWith('.webm')) return 'video/webm';
+  if (low.endsWith('.mov')) return 'video/quicktime';
   if (low.endsWith('.png')) return 'image/png';
   if (low.endsWith('.webp')) return 'image/webp';
   return 'image/jpeg';
@@ -14,8 +16,19 @@ function guessContentType(key: string): string {
 
 export async function PUT(req: Request) {
   try {
+    // Completely disabled in Cloud R2 production mode
+    if (isR2Configured()) {
+      return NextResponse.json({ error: 'Not Found' }, { status: 404 });
+    }
+    const { errorResponse } = await requireStudioSession();
+    if (errorResponse) return errorResponse;
+
     const key = new URL(req.url).searchParams.get('key');
     if (!key) return NextResponse.json({ error: 'Missing key' }, { status: 400 });
+    if (!isAllowedMediaExtension(key)) {
+      return NextResponse.json({ error: 'Disallowed file extension' }, { status: 400 });
+    }
+
     const dst = resolveSafeLocalMediaPath(key);
     const buf = Buffer.from(await req.arrayBuffer());
     fs.writeFileSync(dst, buf);
@@ -31,8 +44,14 @@ export async function PUT(req: Request) {
 
 export async function GET(req: Request) {
   try {
+    if (isR2Configured()) {
+      return NextResponse.json({ error: 'Not Found' }, { status: 404 });
+    }
     const key = new URL(req.url).searchParams.get('key');
     if (!key) return NextResponse.json({ error: 'Missing key' }, { status: 400 });
+    if (!isAllowedMediaExtension(key)) {
+      return NextResponse.json({ error: 'Disallowed file extension' }, { status: 400 });
+    }
     const filePath = resolveSafeLocalMediaPath(key);
     if (!fs.existsSync(filePath)) {
       return NextResponse.json({ error: 'File not found' }, { status: 404 });
@@ -60,6 +79,7 @@ export async function GET(req: Request) {
             'Accept-Ranges': 'bytes',
             'Content-Length': String(chunkSize),
             'Content-Type': contentType,
+            'X-Content-Type-Options': 'nosniff',
             'Cache-Control': 'public, max-age=31536000, immutable',
           },
         });
@@ -73,6 +93,7 @@ export async function GET(req: Request) {
         'Content-Length': String(fileSize),
         'Accept-Ranges': 'bytes',
         'Content-Type': contentType,
+        'X-Content-Type-Options': 'nosniff',
         'Cache-Control': 'public, max-age=31536000, immutable',
       },
     });

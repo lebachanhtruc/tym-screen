@@ -9,6 +9,7 @@ import {
 import { isR2Configured } from '@/lib/r2';
 import { getLatestAppRelease } from '@/lib/app-release';
 import { requireStudioSession } from '@/lib/auth';
+import { sanitizeAlertSettingsForClient } from '@/lib/security';
 
 export const dynamic = 'force-dynamic';
 
@@ -56,7 +57,7 @@ export async function GET() {
       ...state,
       storageMode: isR2Configured() ? 'r2' : 'local',
       latestAppRelease: getLatestAppRelease(),
-      alertSettings,
+      alertSettings: sanitizeAlertSettingsForClient(alertSettings),
       offlineAlerts,
       customDomain,
       session,

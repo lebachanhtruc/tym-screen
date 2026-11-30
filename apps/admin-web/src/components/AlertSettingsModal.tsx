@@ -56,7 +56,7 @@ export function AlertSettingsModal({
     setTesting(true);
     setStatusMsg(null);
     try {
-      await fetch('/api/alerts', {
+      const putRes = await fetch('/api/alerts', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -66,6 +66,11 @@ export function AlertSettingsModal({
           webhookUrl: webhookUrl.trim() || null,
         }),
       });
+      if (!putRes.ok) {
+        const errData = (await putRes.json()) as { error?: string };
+        setStatusMsg(`Lỗi: ${errData.error || 'Cấu hình cảnh báo không hợp lệ'}`);
+        return;
+      }
       const res = await fetch('/api/alerts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -166,6 +171,11 @@ export function AlertSettingsModal({
               placeholder="Bot Token từ @BotFather (vd: 123456:ABC-DEF...)"
               className="w-full rounded-lg border border-white/12 bg-[#11151C] px-3 py-2 text-xs text-white placeholder-zinc-500 outline-none focus:border-[#D4A853]"
             />
+            {initialSettings.hasTelegramBotToken && (
+              <p className="text-[10px] text-emerald-300/80">
+                Bot Token đang được mã hóa ẩn (••••) để bảo mật. Để nguyên nếu giữ token cũ, hoặc nhập token mới / xóa trắng để gỡ.
+              </p>
+            )}
             <input
               type="text"
               value={telegramChatId}

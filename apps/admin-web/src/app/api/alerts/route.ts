@@ -1,6 +1,11 @@
 import { NextResponse } from 'next/server';
 import { isCronAuthorized, requireStudioSession } from '@/lib/auth';
 import {
+  isMaskedSecret,
+  sanitizeAlertSettingsForClient,
+  validateSafeWebhookUrl,
+} from '@/lib/security';
+import {
   evaluateOfflineAlerts,
   getAlertSettings,
   runOfflineAlertSweep,
@@ -27,6 +32,7 @@ async function dispatchNotifications(params: {
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
+          redirect: 'error',
           body: JSON.stringify({
             chat_id: params.telegramChatId,
             text: params.message,
@@ -44,25 +50,31 @@ async function dispatchNotifications(params: {
   }
 
   if (params.webhookUrl) {
-    try {
-      const resp = await fetch(params.webhookUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          source: 'TYM Screen',
-          text: params.message,
-          content: params.message,
-          alertsCount: params.alertsCount,
-          timestamp: new Date().toISOString(),
-        }),
-      });
-      if (resp.ok) {
-        webhookSent = true;
-      } else {
-        errors.push(`Webhook HTTP ${resp.status}`);
+    const safeCheck = validateSafeWebhookUrl(params.webhookUrl);
+    if (!safeCheck.ok) {
+      errors.push(`Webhook bị chặn vì lý do bảo mật: ${safeCheck.error}`);
+    } else {
+      try {
+        const resp = await fetch(safeCheck.url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          redirect: 'error',
+          body: JSON.stringify({
+            source: 'TYM Screen',
+            text: params.message,
+            content: params.message,
+            alertsCount: params.alertsCount,
+            timestamp: new Date().toISOString(),
+          }),
+        });
+        if (resp.ok) {
+          webhookSent = true;
+        } else {
+          errors.push(`Webhook HTTP ${resp.status}`);
+        }
+      } catch (e) {
+        errors.push(`Webhook error: ${e instanceof Error ? e.message : 'unknown'}`);
       }
-    } catch (e) {
-      errors.push(`Webhook error: ${e instanceof Error ? e.message : 'unknown'}`);
     }
   }
 
@@ -127,7 +139,10 @@ export async function GET(req: Request) {
       getAlertSettings(),
       evaluateOfflineAlerts(),
     ]);
-    return NextResponse.json({ settings, activeOfflineAlerts });
+    return NextResponse.json({
+      settings: sanitizeAlertSettingsForClient(settings),
+      activeOfflineAlerts,
+    });
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : 'Failed to check offline alerts' },
@@ -146,8 +161,34 @@ export async function PUT(req: Request) {
       telegramChatId?: string | null;
       webhookUrl?: string | null;
     };
-    const settings = await updateAlertSettings(body);
-    return NextResponse.json({ settings });
+
+    let validatedWebhookUrl: string | null | undefined = undefined;
+    if (body.webhookUrl !== undefined) {
+      const trimmedWebhook = body.webhookUrl?.trim() || '';
+      if (!trimmedWebhook) {
+        validatedWebhookUrl = null;
+      } else {
+        const check = validateSafeWebhookUrl(trimmedWebhook);
+        if (!check.ok) {
+          return NextResponse.json({ error: check.error }, { status: 400 });
+        }
+        validatedWebhookUrl = check.url;
+      }
+    }
+
+    // Preserve existing stored Telegram token if UI echoes back masked placeholder (••••XXXX)
+    const tokenPatch =
+      body.telegramBotToken !== undefined && isMaskedSecret(body.telegramBotToken)
+        ? undefined
+        : body.telegramBotToken;
+
+    const settings = await updateAlertSettings({
+      offlineThresholdMin: body.offlineThresholdMin,
+      telegramBotToken: tokenPatch,
+      telegramChatId: body.telegramChatId,
+      webhookUrl: validatedWebhookUrl,
+    });
+    return NextResponse.json({ settings: sanitizeAlertSettingsForClient(settings) });
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : 'Failed to save alert settings' },

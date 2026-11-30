@@ -30,57 +30,78 @@ class OtaUpdateManagerTest {
     }
 
     @Test
-    fun detectsAvailableUpdateOnlyWhenVersionCodeIsStrictlyHigher() {
+    fun detectsAvailableUpdateOnlyWhenVersionCodeIsHigherHttpsAndHasValidSha256() {
         val manager = OtaUpdateManager(tempFolder.newFolder("ota1"))
-        val v4 = AppUpdateInfo("1.3.0", 4, "https://example.com/v1.3.0.apk")
-        val v5 = AppUpdateInfo("1.4.0", 5, "https://example.com/v1.4.0.apk")
-        val blankUrl = AppUpdateInfo("1.4.0", 5, "")
+        val sampleSha = "a".repeat(64)
+        val v4 = AppUpdateInfo("1.3.0", 4, "https://example.com/v1.3.0.apk", sha256 = sampleSha)
+        val v5 = AppUpdateInfo("1.8.1", 7, "https://example.com/v1.8.1.apk", sha256 = sampleSha)
+        val blankUrl = AppUpdateInfo("1.8.1", 7, "", sha256 = sampleSha)
+        val insecureHttp = AppUpdateInfo("1.8.1", 7, "http://example.com/v1.8.1.apk", sha256 = sampleSha)
+        val missingSha = AppUpdateInfo("1.8.1", 7, "https://example.com/v1.8.1.apk", sha256 = null)
+        val badSha = AppUpdateInfo("1.8.1", 7, "https://example.com/v1.8.1.apk", sha256 = "not-a-sha")
 
         assertFalse(manager.isUpdateAvailable(4, null))
         assertFalse(manager.isUpdateAvailable(4, v4))
-        assertFalse(manager.isUpdateAvailable(5, v4))
+        assertFalse(manager.isUpdateAvailable(7, v4))
         assertFalse(manager.isUpdateAvailable(4, blankUrl))
+        assertFalse(manager.isUpdateAvailable(4, insecureHttp))
+        assertFalse(manager.isUpdateAvailable(4, missingSha))
+        assertFalse(manager.isUpdateAvailable(4, badSha))
         assertTrue(manager.isUpdateAvailable(4, v5))
     }
 
     @Test
     fun promptsOnlyOncePerRemoteTriggerTimestamp() {
         val manager = OtaUpdateManager(tempFolder.newFolder("ota2"))
-        val silentUpdate = AppUpdateInfo("1.4.0", 5, "https://example.com/v1.4.0.apk", promptRequestedAt = null)
+        val sampleSha = "b".repeat(64)
+        val silentUpdate = AppUpdateInfo(
+            "1.8.1",
+            7,
+            "https://example.com/v1.8.1.apk",
+            sha256 = sampleSha,
+            promptRequestedAt = null,
+        )
         val triggered1 = silentUpdate.copy(promptRequestedAt = "2026-11-30T15:00:00Z")
         val triggered2 = silentUpdate.copy(promptRequestedAt = "2026-11-30T15:10:00Z")
 
-        assertFalse(manager.shouldPromptNow(4, silentUpdate, null))
-        assertTrue(manager.shouldPromptNow(4, triggered1, null))
-        assertFalse(manager.shouldPromptNow(4, triggered1, "2026-11-30T15:00:00Z"))
-        assertTrue(manager.shouldPromptNow(4, triggered2, "2026-11-30T15:00:00Z"))
-        assertFalse(manager.shouldPromptNow(5, triggered2, null))
+        assertFalse(manager.shouldPromptNow(6, silentUpdate, null))
+        assertTrue(manager.shouldPromptNow(6, triggered1, null))
+        assertFalse(manager.shouldPromptNow(6, triggered1, "2026-11-30T15:00:00Z"))
+        assertTrue(manager.shouldPromptNow(6, triggered2, "2026-11-30T15:00:00Z"))
+        assertFalse(manager.shouldPromptNow(7, triggered2, null))
     }
 
     @Test
-    fun savesValidApkWithMatchingSha256AndRejectsCorruptOrHtmlPayloads() {
+    fun savesValidApkWithMatchingSha256AndRejectsCorruptHtmlOrMissingSha() {
         val dir = tempFolder.newFolder("ota3")
         val manager = OtaUpdateManager(dir)
         val validApk = fakeZipBytes()
         val validHash = sha256Hex(validApk)
-        val target = manager.targetApkFile(5)
+        val target = manager.targetApkFile(7)
 
-        // 1. HTML error page must be rejected even without SHA-256
-        val htmlErr = "<html><body>502 Bad Gateway - Error page exceeding 64 bytes length...</body></html>".toByteArray()
-        assertFalse(manager.saveApkStreamWithVerification(ByteArrayInputStream(htmlErr), target, null))
+        // 1. Missing / null SHA-256 must be rejected (fail-closed)
+        assertFalse(manager.saveApkStreamWithVerification(ByteArrayInputStream(validApk), target, null))
+        assertFalse(manager.saveApkStreamWithVerification(ByteArrayInputStream(validApk), target, ""))
         assertFalse(target.exists())
 
-        // 2. Valid ZIP header but wrong SHA-256 must be rejected
+        // 2. HTML error page must be rejected even with matching SHA-256
+        val htmlErr = "<html><body>502 Bad Gateway - Error page exceeding 64 bytes length...</body></html>".toByteArray()
+        assertFalse(manager.saveApkStreamWithVerification(ByteArrayInputStream(htmlErr), target, sha256Hex(htmlErr)))
+        assertFalse(target.exists())
+
+        // 3. Valid ZIP header but wrong SHA-256 must be rejected
         assertFalse(manager.saveApkStreamWithVerification(ByteArrayInputStream(validApk), target, "0".repeat(64)))
         assertFalse(target.exists())
 
-        // 3. Valid ZIP header + matching SHA-256 succeeds atomically
+        // 4. Valid ZIP header + matching SHA-256 succeeds atomically
         assertTrue(manager.saveApkStreamWithVerification(ByteArrayInputStream(validApk), target, validHash))
         assertTrue(target.exists())
 
-        val update = AppUpdateInfo("1.4.0", 5, "https://example.com/v1.4.0.apk", sha256 = validHash)
+        val update = AppUpdateInfo("1.8.1", 7, "https://example.com/v1.8.1.apk", sha256 = validHash)
         assertNotNull(manager.getVerifiedDownloadedApk(update))
         assertNull(manager.getVerifiedDownloadedApk(update.copy(sha256 = "f".repeat(64))))
+        assertNull(manager.getVerifiedDownloadedApk(update.copy(sha256 = null)))
+        assertNull(manager.getVerifiedDownloadedApk(update.copy(apkUrl = "http://example.com/v1.8.1.apk")))
     }
 
     @Test

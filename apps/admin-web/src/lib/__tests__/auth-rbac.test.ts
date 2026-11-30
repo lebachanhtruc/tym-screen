@@ -44,4 +44,19 @@ describe('Sprint 4 RBAC Auth — scrypt passwords & signed HMAC role cookies', (
     expect(parsed?.role).toBe('admin');
     expect(parsed?.venueId).toBeNull();
   });
+
+  it('enforces server-side session token expiration (exp claim)', () => {
+    const now = 1_750_000_000_000;
+    const token = signSessionToken({
+      role: 'venue_owner',
+      userId: 'user-exp',
+      email: 'owner@venue.ca',
+      displayName: 'Owner',
+      venueId: 'venue-1',
+      exp: now + 60_000,
+    });
+
+    expect(parseSignedSessionToken(token, now + 30_000)?.userId).toBe('user-exp');
+    expect(parseSignedSessionToken(token, now + 120_000)).toBeNull();
+  });
 });

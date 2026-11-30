@@ -12,9 +12,11 @@ import java.security.MessageDigest
 /**
  * In-App OTA APK Updater for TYM Screen Android / Fire TV player.
  *
- * Guarantees:
+ * Security Guarantees (Security Sprint S2):
+ * - Enforces HTTPS-only OTA download URLs (blocks cleartext HTTP downgrade / MITM).
+ * - Requires mandatory 64-hex SHA-256 checksum verification (fail-closed if missing or mismatched).
  * - Downloads new APK silently in background into `.part` temp file without interrupting playback.
- * - Verifies ZIP/APK magic header (`PK\x03\x04`) and optional SHA-256 digest before atomic swap.
+ * - Verifies ZIP/APK magic header (`PK\x03\x04`) and SHA-256 digest before atomic swap.
  * - Cleans up obsolete APK files whose versionCode <= currently installed versionCode.
  * - Prevents duplicate install prompts using the server's `promptRequestedAt` nonce.
  */
@@ -35,7 +37,9 @@ class OtaUpdateManager(
 
     fun isUpdateAvailable(currentVersionCode: Int, update: AppUpdateInfo?): Boolean {
         if (update == null) return false
-        return update.versionCode > currentVersionCode && update.apkUrl.isNotBlank()
+        return update.versionCode > currentVersionCode &&
+            isSecureHttpsUrl(update.apkUrl) &&
+            isValidSha256Hex(update.sha256)
     }
 
     fun shouldPromptNow(
@@ -53,16 +57,13 @@ class OtaUpdateManager(
         if (!file.exists() || !file.isFile || file.length() < 64L) return false
         if (!hasZipMagicHeader(file)) return false
         val cleanSha = expectedSha256?.trim()
-        if (!cleanSha.isNullOrEmpty()) {
-            val actual = OfflineCacheManager.computeSha256(file)
-            if (!actual.equals(cleanSha, ignoreCase = true)) {
-                return false
-            }
-        }
-        return true
+        if (!isValidSha256Hex(cleanSha)) return false
+        val actual = OfflineCacheManager.computeSha256(file)
+        return actual.equals(cleanSha, ignoreCase = true)
     }
 
     fun getVerifiedDownloadedApk(update: AppUpdateInfo): File? {
+        if (!isSecureHttpsUrl(update.apkUrl) || !isValidSha256Hex(update.sha256)) return null
         val target = targetApkFile(update.versionCode)
         return if (isValidApkFile(target, update.sha256)) target else null
     }
@@ -72,6 +73,8 @@ class OtaUpdateManager(
         targetFile: File,
         expectedSha256: String?,
     ): Boolean {
+        val cleanSha = expectedSha256?.trim()
+        if (!isValidSha256Hex(cleanSha)) return false
         if (!otaDir.exists()) otaDir.mkdirs()
         val partFile = File(otaDir, "${targetFile.name}.part")
         return try {
@@ -92,13 +95,10 @@ class OtaUpdateManager(
                 return false
             }
 
-            val cleanSha = expectedSha256?.trim()
-            if (!cleanSha.isNullOrEmpty()) {
-                val actualHex = digest.digest().joinToString("") { "%02x".format(it) }
-                if (!actualHex.equals(cleanSha, ignoreCase = true)) {
-                    partFile.delete()
-                    return false
-                }
+            val actualHex = digest.digest().joinToString("") { "%02x".format(it) }
+            if (!actualHex.equals(cleanSha, ignoreCase = true)) {
+                partFile.delete()
+                return false
             }
 
             if (targetFile.exists()) {
@@ -112,16 +112,17 @@ class OtaUpdateManager(
     }
 
     /**
-     * Ensures the target APK is downloaded and SHA-256 verified on internal storage.
-     * Returns the verified File, or null on network/checksum failure.
+     * Ensures the target APK is downloaded over HTTPS and SHA-256 verified on internal storage.
+     * Returns the verified File, or null on security/network/checksum failure.
      */
     fun ensureDownloaded(update: AppUpdateInfo): File? {
+        if (!isSecureHttpsUrl(update.apkUrl) || !isValidSha256Hex(update.sha256)) return null
         val existing = getVerifiedDownloadedApk(update)
         if (existing != null) return existing
 
         val target = targetApkFile(update.versionCode)
         return try {
-            val req = Request.Builder().url(update.apkUrl).get().build()
+            val req = Request.Builder().url(update.apkUrl.trim()).get().build()
             httpClient.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) return null
                 val body = resp.body ?: return null
@@ -159,6 +160,18 @@ class OtaUpdateManager(
     }
 
     companion object {
+        private val SHA256_REGEX = Regex("""^[a-fA-F0-9]{64}$""")
+
+        fun isValidSha256Hex(sha256: String?): Boolean {
+            val clean = sha256?.trim() ?: return false
+            return SHA256_REGEX.matches(clean)
+        }
+
+        fun isSecureHttpsUrl(url: String?): Boolean {
+            val clean = url?.trim() ?: return false
+            return clean.startsWith("https://", ignoreCase = true) && clean.length > 12
+        }
+
         private fun hasZipMagicHeader(file: File): Boolean {
             return try {
                 val header = ByteArray(4)
