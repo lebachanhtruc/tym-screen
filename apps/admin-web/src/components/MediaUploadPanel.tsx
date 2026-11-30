@@ -67,16 +67,22 @@ export function MediaUploadPanel({
   const [venueId, setVenueId] = useState(selectedVenueId || venues[0]?.id || '');
   const [dragging, setDragging] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
+  const [warning, setWarning] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
+
+  const MAX_HARD_BYTES = 250 * 1024 * 1024; // 250 MB safety cap for 8GB Fire TV storage
+  const SOFT_WARN_BYTES = 100 * 1024 * 1024; // 100 MB recommendation threshold
 
   async function processFiles(files: FileList | null) {
     if (!files || files.length === 0) return;
     setUploading(true);
     setError(null);
+    setWarning(null);
     setStatus(null);
 
     try {
+      const warnings: string[] = [];
       for (let i = 0; i < files.length; i++) {
         const file = files[i];
         const isVideo = file.type.startsWith('video/');
@@ -84,12 +90,34 @@ export function MediaUploadPanel({
         if (!isVideo && !isImage) {
           throw new Error(`File "${file.name}" không phải video (.mp4) hoặc ảnh (.jpg/.png/.webp).`);
         }
+        if (file.size > MAX_HARD_BYTES) {
+          const mb = (file.size / (1024 * 1024)).toFixed(0);
+          throw new Error(
+            `File "${file.name}" quá nặng (${mb} MB > 250 MB). Vui lòng nén H.264 MP4 dưới 100 MB để TV Fire TV lưu offline mượt và không đầy bộ nhớ.`
+          );
+        }
+        if (file.type === 'video/quicktime' || file.name.toLowerCase().endsWith('.mov')) {
+          warnings.push(
+            `"${file.name}" là định dạng .MOV (iPhone) — nên chuyển sang .MP4 (H.264) để mọi đời TV TCL giải mã mượt nhất.`
+          );
+        }
+        if (file.size > SOFT_WARN_BYTES) {
+          const mb = (file.size / (1024 * 1024)).toFixed(0);
+          warnings.push(`"${file.name}" hơi nặng (${mb} MB) — TV sẽ mất thêm vài chục giây tải vào bộ nhớ offline.`);
+        }
 
         setStatus(`(${i + 1}/${files.length}) Đang tính SHA-256 & đọc thông số ${file.name}...`);
         const [sha256, meta] = await Promise.all([
           computeSha256Hex(file),
           probeMediaMetadata(file),
         ]);
+        if (meta.width && meta.height) {
+          const orientLabel =
+            meta.height > meta.width
+              ? `Dọc ${meta.width}×${meta.height} (9:16)`
+              : `Ngang ${meta.width}×${meta.height} (16:9)`;
+          setStatus(`(${i + 1}/${files.length}) Đã đọc ${file.name} · ${orientLabel} · đang xin link upload...`);
+        }
 
         setStatus(`(${i + 1}/${files.length}) Đang xin link upload cho ${file.name}...`);
         const venueObj = venues.find((v) => v.id === venueId);
@@ -146,6 +174,9 @@ export function MediaUploadPanel({
         }
       }
 
+      if (warnings.length > 0) {
+        setWarning(warnings.join(' · '));
+      }
       setStatus(`Đã tải lên thành công ${files.length} file và xác thực SHA-256!`);
       await onUploaded();
     } catch (err) {
@@ -222,6 +253,13 @@ export function MediaUploadPanel({
         <div className="mt-3 flex items-center gap-2 rounded-lg border border-emerald-500/25 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-300">
           <CheckCircle2 className="h-4 w-4 shrink-0" />
           <span>{status}</span>
+        </div>
+      )}
+
+      {warning && (
+        <div className="mt-3 flex items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+          <AlertCircle className="h-4 w-4 shrink-0 text-amber-400" />
+          <span>Lưu ý tối ưu TV: {warning}</span>
         </div>
       )}
 

@@ -8,19 +8,20 @@ import {
 } from '@/lib/store';
 import { isR2Configured } from '@/lib/r2';
 import { getLatestAppRelease } from '@/lib/app-release';
-import { getStudioSession } from '@/lib/auth';
+import { requireStudioSession } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET() {
   try {
-    const session = await getStudioSession();
+    const { session, errorResponse } = await requireStudioSession();
+    if (errorResponse) return errorResponse;
     const [state, alertSettings, offlineAlerts, customDomain, studioUsers] = await Promise.all([
       getDashboardState(),
       getAlertSettings(),
       evaluateOfflineAlerts(),
       getCustomDomain(),
-      session?.role === 'admin' ? listStudioUsers() : Promise.resolve([]),
+      session.role === 'admin' ? listStudioUsers() : Promise.resolve([]),
     ]);
 
     // Strict server-side tenant isolation for Client Portal (venue_owner) accounts

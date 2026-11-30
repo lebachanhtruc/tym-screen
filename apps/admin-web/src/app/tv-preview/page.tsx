@@ -28,8 +28,9 @@ function TvPreviewContent() {
 
   useEffect(() => {
     fetch('/api/state', { cache: 'no-store' })
-      .then((r) => r.json())
-      .then((d: StatePayload) => {
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: StatePayload | null) => {
+        if (!d || !Array.isArray(d.screens)) return;
         setData(d);
         const scr = d.screens.find((s) => s.id === screenId) ?? d.screens[0];
         if (scr) setMuted(scr.muted);

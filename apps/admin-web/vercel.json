@@ -1,0 +1,8 @@
+{
+  "crons": [
+    {
+      "path": "/api/alerts?cron=1",
+      "schedule": "35 15 * * *"
+    }
+  ]
+}

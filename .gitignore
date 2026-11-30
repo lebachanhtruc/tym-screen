@@ -12,5 +12,9 @@ apps/tv-player-android/build/
 apps/tv-player-android/app/build/
 apps/tv-player-android/local.properties
 releases/*.apk
+keystore/
+*.jks
+*.keystore
+keystore.properties
 *.iml
 .idea/

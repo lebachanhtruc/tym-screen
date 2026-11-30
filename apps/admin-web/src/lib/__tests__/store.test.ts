@@ -23,6 +23,8 @@ import {
   recordDeviceHeartbeat,
   recordDeviceScreenshot,
   registerPendingDevice,
+  runOfflineAlertSweep,
+  saveScreenVisionAudit,
   updateAlertSettings,
   updateCustomDomain,
   updatePlaylistItems,
@@ -141,12 +143,12 @@ describe('TYM Screen Store — End-to-End Pairing, Sync Manifest & Heartbeat', (
       freeStorageMb: 4120,
       isOfflineCacheReady: true,
       appVersion: '1.2.0',
-      otaReadyVersion: '1.7.0',
+      otaReadyVersion: '1.8.0',
     });
     expect(hbOk).toBe(true);
 
     // 8. Admin triggers remote 1-click OTA prompt -> manifest includes appUpdate + promptRequestedAt
-    expect(sync2!.manifest.appUpdate?.versionName).toBe('1.7.0');
+    expect(sync2!.manifest.appUpdate?.versionName).toBe('1.8.0');
     expect(sync2!.manifest.appUpdate?.promptRequestedAt).toBeNull();
     await updateScreenSettings(claimed.screen.id, { triggerOtaPrompt: true });
     const sync3 = await buildDeviceSyncManifest(claimed.deviceToken, 'http://localhost:3050');
@@ -157,18 +159,18 @@ describe('TYM Screen Store — End-to-End Pairing, Sync Manifest & Heartbeat', (
     const updatedScreen = afterState.screens.find((s) => s.id === claimed.screen.id);
     expect(updatedScreen?.lastPlayingTitle).toBe('Lẩu Thái Tom-Yum 20s');
     expect(updatedScreen?.freeStorageMb).toBe(4120);
-    expect(updatedScreen?.otaReadyVersion).toBe('1.7.0');
+    expect(updatedScreen?.otaReadyVersion).toBe('1.8.0');
     expect(updatedScreen?.otaPromptAt).toBeTruthy();
 
-    // 9. Once TV reports v1.7.0 in heartbeat, otaReadyVersion clears automatically
+    // 9. Once TV reports v1.8.0 in heartbeat, otaReadyVersion clears automatically
     await recordDeviceHeartbeat(claimed.deviceToken, {
       playingTitle: 'Lẩu Thái Tom-Yum 20s',
-      appVersion: '1.7.0',
-      otaReadyVersion: '1.7.0',
+      appVersion: '1.8.0',
+      otaReadyVersion: '1.8.0',
     });
     const finalState = await getDashboardState();
     const upgradedScreen = finalState.screens.find((s) => s.id === claimed.screen.id);
-    expect(upgradedScreen?.appVersion).toBe('1.7.0');
+    expect(upgradedScreen?.appVersion).toBe('1.8.0');
     expect(upgradedScreen?.otaReadyVersion).toBeNull();
 
     // 10. Sprint 1 + Sprint 3: scaleMode, volumePct, screenshot, tags, pixelShift, restart & bulk push
@@ -205,11 +207,32 @@ describe('TYM Screen Store — End-to-End Pairing, Sync Manifest & Heartbeat', (
     expect(afterShot?.lastScreenshotUrl).toContain('screenshots/latest.jpg');
     expect(afterShot?.screenshotRequestedAt).toBeNull();
 
-    // Active-hours-aware offline alert evaluation (15 min threshold)
+    // Active-hours-aware offline alert evaluation + Sprint 5 deduplication & recovery sweep
     await updateAlertSettings({ offlineThresholdMin: 15 });
     const futureCheck = new Date(Date.now() + 25 * 60 * 1000);
     const alerts = await evaluateOfflineAlerts(futureCheck);
     expect(alerts.some((a) => a.screenId === claimed.screen.id)).toBe(true);
+
+    const sweep1 = await runOfflineAlertSweep(futureCheck);
+    expect(sweep1.newlyOffline.some((a) => a.screenId === claimed.screen.id)).toBe(true);
+    // Second sweep during same outage must NOT re-alert (anti-spam deduplication)
+    const sweep2 = await runOfflineAlertSweep(futureCheck);
+    expect(sweep2.newlyOffline.some((a) => a.screenId === claimed.screen.id)).toBe(false);
+    // Once back online (now), sweep reports recovery and clears alert lock
+    const sweepRecovered = await runOfflineAlertSweep(new Date());
+    expect(sweepRecovered.recovered.some((r) => r.screenId === claimed.screen.id)).toBe(true);
+
+    // Sprint 6: persist AI Vision QA audit result
+    const audit = await saveScreenVisionAudit(claimed.screen.id, {
+      status: 'healthy',
+      summary: 'Màn hình hiển thị rõ nét menu 4K.',
+      detectedIssues: [],
+      recommendedAction: null,
+      checkedAt: new Date().toISOString(),
+      model: 'gemini-4-hydrogen',
+      screenshotUrl: 'https://example.com/screenshots/latest.jpg',
+    });
+    expect(audit.status).toBe('healthy');
 
     // Sprint 4: Client Portal user RBAC + Proof of Play report + Custom Domain
     const owner = await createStudioUser({

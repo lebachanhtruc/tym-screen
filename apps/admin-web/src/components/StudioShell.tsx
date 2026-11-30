@@ -226,9 +226,9 @@ export function StudioShell({
         <div className="mt-6 flex items-center justify-between border-t border-white/8 pt-4 text-[11px] text-zinc-500">
           <span className="inline-flex items-center gap-1.5">
             <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
-            Offline-First · SHA-256 · RBAC
+            Offline-First · RBAC · Gemini AI
           </span>
-          <span>v1.7.0 Studio</span>
+          <span>v1.8.0 Studio</span>
         </div>
       </div>
     </main>

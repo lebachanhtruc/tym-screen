@@ -71,6 +71,7 @@ import { ActiveHoursModal } from './ActiveHoursModal';
 import { AlertSettingsModal } from './AlertSettingsModal';
 import { MarketingOverlayModal } from './MarketingOverlayModal';
 import { AnalyticsAndAgencyTab } from './AnalyticsAndAgencyTab';
+import { AiCopilotBar } from './AiCopilotBar';
 
 type TabKey = 'screens' | 'media' | 'playlists' | 'schedules' | 'venues' | 'analytics';
 
@@ -129,6 +130,7 @@ export function StudioDashboard({ onLogout }: { onLogout: () => Promise<void> })
   const [selectedTagFilter, setSelectedTagFilter] = useState<string>('all');
   const [bulkPlaylistId, setBulkPlaylistId] = useState<string>('');
   const [editingTagsScreen, setEditingTagsScreen] = useState<{ id: string; name: string; raw: string } | null>(null);
+  const [auditingVisionScreenId, setAuditingVisionScreenId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState<string | null>(null);
   const [showPairingModal, setShowPairingModal] = useState(false);
@@ -332,6 +334,29 @@ export function StudioDashboard({ onLogout }: { onLogout: () => Promise<void> })
       const data = (await res.json()) as { updatedCount: number };
       await fetchState();
       showToast(`Đã gửi lệnh Restart bộ phát tới ${data.updatedCount} TV!`);
+    }
+  }
+
+  async function handleRunVisionAudit(screen: Screen) {
+    setAuditingVisionScreenId(screen.id);
+    try {
+      const res = await fetch('/api/ai/vision-audit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ screenId: screen.id }),
+      });
+      const data = (await res.json()) as {
+        audit?: { status: string; summary: string };
+        error?: string;
+      };
+      if (!res.ok) {
+        showToast(`AI QA: ${data.error || 'Không thể kiểm tra ảnh'}`);
+        return;
+      }
+      await fetchState();
+      showToast(`AI Vision QA (${screen.name}): ${data.audit?.summary || 'Đã hoàn tất kiểm tra'}`);
+    } finally {
+      setAuditingVisionScreenId(null);
     }
   }
 
@@ -777,6 +802,14 @@ export function StudioDashboard({ onLogout }: { onLogout: () => Promise<void> })
         {/* ===================== TAB 1: SCREENS / FLEET ===================== */}
         {tab === 'screens' && (
           <section className="space-y-4">
+            {/* Sprint 6: AI Copilot Command Bar */}
+            <AiCopilotBar
+              screens={filteredScreens}
+              onApplyPlan={async (screenId, patch, label) => {
+                await patchScreen(screenId, patch, label);
+              }}
+            />
+
             {/* Sprint 3: Screen Tag Filter & Bulk Fleet Action Bar */}
             {state.screens.length > 0 && (
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/8 bg-[#11151C] px-4 py-3">
@@ -1025,50 +1058,85 @@ export function StudioDashboard({ onLogout }: { onLogout: () => Promise<void> })
                         </div>
                       </div>
 
-                      {/* Live Captured Screenshot Strip (when available) */}
+                      {/* Live Captured Screenshot Strip + AI Vision QA (Sprint 6) */}
                       {screen.lastScreenshotUrl && (
-                        <div className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#090B0F] p-2.5">
-                          <div className="flex items-center gap-3 min-w-0">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setScreenshotPreview({
-                                  screenName: screen.name,
-                                  url: screen.lastScreenshotUrl!,
-                                  capturedAt: screen.lastScreenshotAt,
-                                })
-                              }
-                              className="h-12 w-20 shrink-0 overflow-hidden rounded-lg border border-white/15 bg-black hover:border-[#D4A853]"
-                            >
-                              {/* eslint-disable-next-line @next/next/no-img-element */}
-                              <img
-                                src={screen.lastScreenshotUrl}
-                                alt={`Ảnh thật ${screen.name}`}
-                                className="h-full w-full object-cover"
-                              />
-                            </button>
-                            <div className="min-w-0">
-                              <p className="text-[11px] font-semibold text-zinc-200">
-                                Ảnh chụp thực tế từ TV
-                              </p>
-                              <p className="text-[10px] text-zinc-500">
-                                Chụp {formatRelativeTime(screen.lastScreenshotAt)} · Bấm vào ảnh để phóng to
-                              </p>
+                        <div className="mt-3 space-y-2 rounded-xl border border-white/10 bg-[#090B0F] p-2.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-3 min-w-0">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setScreenshotPreview({
+                                    screenName: screen.name,
+                                    url: screen.lastScreenshotUrl!,
+                                    capturedAt: screen.lastScreenshotAt,
+                                  })
+                                }
+                                className="h-12 w-20 shrink-0 overflow-hidden rounded-lg border border-white/15 bg-black hover:border-[#D4A853]"
+                              >
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img
+                                  src={screen.lastScreenshotUrl}
+                                  alt={`Ảnh thật ${screen.name}`}
+                                  className="h-full w-full object-cover"
+                                />
+                              </button>
+                              <div className="min-w-0">
+                                <p className="text-[11px] font-semibold text-zinc-200">
+                                  Ảnh chụp thực tế từ TV
+                                </p>
+                                <p className="text-[10px] text-zinc-500">
+                                  Chụp {formatRelativeTime(screen.lastScreenshotAt)} · Bấm ảnh để phóng to
+                                </p>
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => void handleRunVisionAudit(screen)}
+                                disabled={auditingVisionScreenId === screen.id}
+                                className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#D4A853]/40 bg-[#D4A853]/12 px-2.5 py-1 text-[11px] font-semibold text-[#F5DFAC] hover:bg-[#D4A853]/25 disabled:opacity-50"
+                              >
+                                <Sparkles className="h-3 w-3" />
+                                {auditingVisionScreenId === screen.id ? 'Đang soi...' : 'AI Kiểm Tra Ảnh'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setScreenshotPreview({
+                                    screenName: screen.name,
+                                    url: screen.lastScreenshotUrl!,
+                                    capturedAt: screen.lastScreenshotAt,
+                                  })
+                                }
+                                className="shrink-0 rounded-lg border border-white/12 px-2.5 py-1 text-[11px] font-semibold text-zinc-300 hover:border-[#D4A853]/50 hover:text-[#F5DFAC]"
+                              >
+                                Phóng to
+                              </button>
                             </div>
                           </div>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setScreenshotPreview({
-                                screenName: screen.name,
-                                url: screen.lastScreenshotUrl!,
-                                capturedAt: screen.lastScreenshotAt,
-                              })
-                            }
-                            className="shrink-0 rounded-lg border border-white/12 px-2.5 py-1 text-[11px] font-semibold text-zinc-300 hover:border-[#D4A853]/50 hover:text-[#F5DFAC]"
-                          >
-                            Phóng to
-                          </button>
+
+                          {screen.lastVisionAudit && (
+                            <div
+                              className={`rounded-lg border px-2.5 py-1.5 text-[11px] ${
+                                screen.lastVisionAudit.status === 'healthy'
+                                  ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200'
+                                  : screen.lastVisionAudit.status === 'critical'
+                                    ? 'border-red-500/35 bg-red-500/10 text-red-200'
+                                    : 'border-amber-500/30 bg-amber-500/10 text-amber-200'
+                              }`}
+                            >
+                              <p className="font-semibold">
+                                AI Vision QA ({screen.lastVisionAudit.status.toUpperCase()}):{' '}
+                                <span className="font-normal">{screen.lastVisionAudit.summary}</span>
+                              </p>
+                              {screen.lastVisionAudit.detectedIssues?.length > 0 && (
+                                <p className="mt-0.5 text-[10px] opacity-85">
+                                  Phát hiện: {screen.lastVisionAudit.detectedIssues.join(' · ')}
+                                </p>
+                              )}
+                            </div>
+                          )}
                         </div>
                       )}
 

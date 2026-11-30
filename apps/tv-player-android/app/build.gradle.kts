@@ -1,7 +1,16 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.serialization")
+}
+
+val keystorePropsFile = rootProject.file("../../keystore/keystore.properties")
+val keystoreProps = Properties().apply {
+    if (keystorePropsFile.exists()) {
+        keystorePropsFile.inputStream().use { load(it) }
+    }
 }
 
 android {
@@ -12,11 +21,30 @@ android {
         applicationId = "ca.tymproduction.screen"
         minSdk = 24
         targetSdk = 34
-        versionCode = 5
-        versionName = "1.7.0"
+        versionCode = 6
+        versionName = "1.8.0"
 
         // Default server URL (can be changed on TV via remote menu / D-pad center long-press)
         buildConfigField("String", "DEFAULT_SERVER_URL", "\"https://tym-screen.vercel.app\"")
+    }
+
+    signingConfigs {
+        create("release") {
+            val ksPath = System.getenv("TYM_KEYSTORE_PATH")
+                ?: keystoreProps.getProperty("storeFile")
+            val ksPass = System.getenv("TYM_KEYSTORE_PASSWORD")
+                ?: keystoreProps.getProperty("storePassword")
+            val alias = System.getenv("TYM_KEY_ALIAS")
+                ?: keystoreProps.getProperty("keyAlias")
+            val keyPass = System.getenv("TYM_KEY_PASSWORD")
+                ?: keystoreProps.getProperty("keyPassword")
+            if (!ksPath.isNullOrBlank() && !ksPass.isNullOrBlank() && !alias.isNullOrBlank() && !keyPass.isNullOrBlank()) {
+                storeFile = rootProject.file(ksPath)
+                storePassword = ksPass
+                keyAlias = alias
+                keyPassword = keyPass
+            }
+        }
     }
 
     buildTypes {
@@ -26,6 +54,12 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            val relSigning = signingConfigs.getByName("release")
+            signingConfig = if (relSigning.storeFile != null && relSigning.storeFile!!.exists()) {
+                relSigning
+            } else {
+                signingConfigs.getByName("debug")
+            }
         }
         debug {
             isMinifyEnabled = false

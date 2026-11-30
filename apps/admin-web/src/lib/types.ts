@@ -174,6 +174,16 @@ export interface ActiveHoursConfig {
   windows: ActiveHoursWindow[];
 }
 
+export interface VisionAuditResult {
+  status: 'healthy' | 'warning' | 'critical';
+  summary: string;
+  detectedIssues: string[];
+  recommendedAction?: string | null;
+  checkedAt: string;
+  model: string;
+  screenshotUrl?: string | null;
+}
+
 export interface Screen {
   id: string;
   orgId?: string | null;
@@ -205,6 +215,8 @@ export interface Screen {
   screenshotRequestedAt?: string | null;
   lastScreenshotUrl?: string | null;
   lastScreenshotAt?: string | null;
+  offlineAlertSentAt?: string | null;
+  lastVisionAudit?: VisionAuditResult | null;
   lastSeenAt?: string | null;
   lastPlayingTitle?: string | null;
   freeStorageMb?: number | null;

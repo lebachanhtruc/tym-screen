@@ -1,10 +1,13 @@
 import { NextResponse } from 'next/server';
+import { requireStudioSession } from '@/lib/auth';
 import { deleteMediaAsset, registerMediaAsset } from '@/lib/store';
 import { deleteMediaObject } from '@/lib/r2';
 import type { MediaType } from '@/lib/types';
 
 export async function POST(req: Request) {
   try {
+    const { session, errorResponse } = await requireStudioSession();
+    if (errorResponse) return errorResponse;
     const body = (await req.json()) as {
       venueId?: string | null;
       title: string;
@@ -24,7 +27,7 @@ export async function POST(req: Request) {
     }
 
     const asset = await registerMediaAsset({
-      venueId: body.venueId ?? null,
+      venueId: session.role === 'venue_owner' ? session.venueId : (body.venueId ?? null),
       title: body.title.trim(),
       mediaType: body.mediaType,
       mimeType: body.mimeType,
@@ -48,6 +51,8 @@ export async function POST(req: Request) {
 
 export async function DELETE(req: Request) {
   try {
+    const { errorResponse } = await requireStudioSession();
+    if (errorResponse) return errorResponse;
     const id = new URL(req.url).searchParams.get('id');
     if (!id) {
       return NextResponse.json({ error: 'Missing id' }, { status: 400 });

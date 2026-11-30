@@ -1,7 +1,9 @@
 import { NextResponse } from 'next/server';
+import { isCronAuthorized, requireStudioSession } from '@/lib/auth';
 import {
   evaluateOfflineAlerts,
   getAlertSettings,
+  runOfflineAlertSweep,
   updateAlertSettings,
 } from '@/lib/store';
 
@@ -49,7 +51,7 @@ async function dispatchNotifications(params: {
         body: JSON.stringify({
           source: 'TYM Screen',
           text: params.message,
-          content: params.message, // Discord compatibility
+          content: params.message,
           alertsCount: params.alertsCount,
           timestamp: new Date().toISOString(),
         }),
@@ -67,8 +69,60 @@ async function dispatchNotifications(params: {
   return { telegramSent, webhookSent, errors };
 }
 
-export async function GET() {
+async function executeAlertSweep() {
+  const [settings, sweep] = await Promise.all([
+    getAlertSettings(),
+    runOfflineAlertSweep(),
+  ]);
+
+  const dispatches: { kind: 'offline' | 'recovery'; result: unknown }[] = [];
+
+  if (sweep.newlyOffline.length > 0) {
+    const lines = sweep.newlyOffline.map(
+      (a) => `• ${a.screenName} (${a.venueName}): mất tín hiệu ${a.minutesOffline} phút`
+    );
+    const msg = `⚠️ [TYM Screen] Cảnh báo ${sweep.newlyOffline.length} TV vừa rớt mạng trong giờ mở cửa:\n${lines.join('\n')}`;
+    const result = await dispatchNotifications({
+      message: msg,
+      alertsCount: sweep.newlyOffline.length,
+      telegramBotToken: settings.telegramBotToken,
+      telegramChatId: settings.telegramChatId,
+      webhookUrl: settings.webhookUrl,
+    });
+    dispatches.push({ kind: 'offline', result });
+  }
+
+  if (sweep.recovered.length > 0) {
+    const lines = sweep.recovered.map((r) => `• ${r.screenName} (${r.venueName})`);
+    const msg = `✅ [TYM Screen] ${sweep.recovered.length} TV đã online hoạt động trở lại:\n${lines.join('\n')}`;
+    const result = await dispatchNotifications({
+      message: msg,
+      alertsCount: 0,
+      telegramBotToken: settings.telegramBotToken,
+      telegramChatId: settings.telegramChatId,
+      webhookUrl: settings.webhookUrl,
+    });
+    dispatches.push({ kind: 'recovery', result });
+  }
+
+  return { ok: true, sweep, dispatches };
+}
+
+export async function GET(req: Request) {
   try {
+    const url = new URL(req.url);
+    // Support Vercel Cron GET /api/alerts?cron=1 (secured via x-vercel-cron or CRON_SECRET)
+    if (url.searchParams.get('cron') === '1') {
+      if (!isCronAuthorized(req)) {
+        const { errorResponse } = await requireStudioSession('admin');
+        if (errorResponse) return errorResponse;
+      }
+      const res = await executeAlertSweep();
+      return NextResponse.json(res);
+    }
+
+    const { errorResponse } = await requireStudioSession('admin');
+    if (errorResponse) return errorResponse;
     const [settings, activeOfflineAlerts] = await Promise.all([
       getAlertSettings(),
       evaluateOfflineAlerts(),
@@ -84,6 +138,8 @@ export async function GET() {
 
 export async function PUT(req: Request) {
   try {
+    const { errorResponse } = await requireStudioSession('admin');
+    if (errorResponse) return errorResponse;
     const body = (await req.json()) as {
       offlineThresholdMin?: number;
       telegramBotToken?: string | null;
@@ -102,6 +158,11 @@ export async function PUT(req: Request) {
 
 export async function POST(req: Request) {
   try {
+    if (!isCronAuthorized(req)) {
+      const { errorResponse } = await requireStudioSession('admin');
+      if (errorResponse) return errorResponse;
+    }
+
     let isTest = false;
     try {
       const body = (await req.json()) as { test?: boolean };
@@ -110,15 +171,14 @@ export async function POST(req: Request) {
       // Empty body allowed for cron triggers
     }
 
-    const [settings, alerts] = await Promise.all([
-      getAlertSettings(),
-      evaluateOfflineAlerts(),
-    ]);
-
     if (isTest) {
+      const [settings, alerts] = await Promise.all([
+        getAlertSettings(),
+        evaluateOfflineAlerts(),
+      ]);
       const msg =
         `[TYM Screen] Kiểm tra cảnh báo thành công!\n` +
-        `Ngưỡng rớt mạng hiện tại: ${settings.offlineThresholdMin} phút (chỉ báo trong giờ quán mở cửa).`;
+        `Ngưỡng rớt mạng hiện tại: ${settings.offlineThresholdMin} phút (tự chống spam & báo khi TV online lại).`;
       const dispatch = await dispatchNotifications({
         message: msg,
         alertsCount: alerts.length,
@@ -129,23 +189,8 @@ export async function POST(req: Request) {
       return NextResponse.json({ ok: true, test: true, alerts, dispatch });
     }
 
-    if (alerts.length === 0) {
-      return NextResponse.json({ ok: true, alerts: [], dispatched: false });
-    }
-
-    const lines = alerts.map(
-      (a) => `• ${a.screenName} (${a.venueName}): mất tín hiệu ${a.minutesOffline} phút`
-    );
-    const msg = `⚠️ [TYM Screen] Cảnh báo ${alerts.length} TV đang rớt mạng trong giờ mở cửa:\n${lines.join('\n')}`;
-    const dispatch = await dispatchNotifications({
-      message: msg,
-      alertsCount: alerts.length,
-      telegramBotToken: settings.telegramBotToken,
-      telegramChatId: settings.telegramChatId,
-      webhookUrl: settings.webhookUrl,
-    });
-
-    return NextResponse.json({ ok: true, alerts, dispatched: true, dispatch });
+    const result = await executeAlertSweep();
+    return NextResponse.json(result);
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : 'Failed to run offline alert check' },

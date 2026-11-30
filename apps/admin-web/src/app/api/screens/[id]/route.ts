@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getStudioSession } from '@/lib/auth';
+import { requireStudioSession } from '@/lib/auth';
 import { deleteScreen, getDashboardState, updateScreenSettings } from '@/lib/store';
 import type {
   ActiveHoursConfig,
@@ -15,8 +15,9 @@ export async function PATCH(
 ) {
   try {
     const { id } = await context.params;
-    const session = await getStudioSession();
-    if (session?.role === 'venue_owner') {
+    const { session, errorResponse } = await requireStudioSession();
+    if (errorResponse) return errorResponse;
+    if (session.role === 'venue_owner') {
       const st = await getDashboardState();
       const target = st.screens.find((s) => s.id === id);
       if (!target || target.venueId !== session.venueId) {
@@ -129,13 +130,8 @@ export async function DELETE(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await getStudioSession();
-    if (session?.role === 'venue_owner') {
-      return NextResponse.json(
-        { error: 'Chỉ TYM Admin mới có quyền ngắt ghép hoặc xóa TV.' },
-        { status: 403 }
-      );
-    }
+    const { errorResponse } = await requireStudioSession('admin');
+    if (errorResponse) return errorResponse;
     const { id } = await context.params;
     const deleted = await deleteScreen(id);
     if (!deleted) {

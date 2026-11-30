@@ -1,8 +1,11 @@
 import { NextResponse } from 'next/server';
+import { requireStudioSession } from '@/lib/auth';
 import { createVenue, deleteVenue, updateVenue } from '@/lib/store';
 
 export async function POST(req: Request) {
   try {
+    const { errorResponse } = await requireStudioSession('admin');
+    if (errorResponse) return errorResponse;
     const body = (await req.json()) as {
       name?: string;
       timezone?: string;
@@ -29,6 +32,8 @@ export async function POST(req: Request) {
 
 export async function PATCH(req: Request) {
   try {
+    const { errorResponse } = await requireStudioSession('admin');
+    if (errorResponse) return errorResponse;
     const body = (await req.json()) as {
       id?: string;
       name?: string;
@@ -59,6 +64,8 @@ export async function PATCH(req: Request) {
 
 export async function DELETE(req: Request) {
   try {
+    const { errorResponse } = await requireStudioSession('admin');
+    if (errorResponse) return errorResponse;
     const url = new URL(req.url);
     const id = url.searchParams.get('id')?.trim();
     if (!id) {

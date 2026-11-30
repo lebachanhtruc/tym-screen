@@ -1,9 +1,12 @@
 import crypto from 'crypto';
 import { NextResponse } from 'next/server';
+import { requireStudioSession } from '@/lib/auth';
 import { createMediaUploadTarget } from '@/lib/r2';
 
 export async function POST(req: Request) {
   try {
+    const { errorResponse } = await requireStudioSession();
+    if (errorResponse) return errorResponse;
     const body = (await req.json()) as {
       filename?: string;
       mimeType?: string;

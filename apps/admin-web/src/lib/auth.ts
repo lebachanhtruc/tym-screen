@@ -1,4 +1,5 @@
 import { cookies } from 'next/headers';
+import { NextResponse } from 'next/server';
 import crypto from 'crypto';
 import type { StudioSession } from './types';
 
@@ -82,6 +83,47 @@ export async function getStudioSession(): Promise<StudioSession | null> {
   const jar = await cookies();
   const val = jar.get(SESSION_COOKIE)?.value;
   return parseSignedSessionToken(val);
+}
+
+export async function requireStudioSession(
+  requiredRole?: 'admin'
+): Promise<
+  | { session: StudioSession; errorResponse: null }
+  | { session: null; errorResponse: NextResponse }
+> {
+  const session = await getStudioSession();
+  if (!session) {
+    return {
+      session: null,
+      errorResponse: NextResponse.json(
+        { error: 'Chưa đăng nhập. Vui lòng đăng nhập vào TYM Screen Studio.' },
+        { status: 401 }
+      ),
+    };
+  }
+  if (requiredRole === 'admin' && session.role !== 'admin') {
+    return {
+      session: null,
+      errorResponse: NextResponse.json(
+        { error: 'Chỉ tài khoản TYM Admin mới có quyền thực hiện thao tác này.' },
+        { status: 403 }
+      ),
+    };
+  }
+  return { session, errorResponse: null };
+}
+
+export function isCronAuthorized(req: Request): boolean {
+  const secret = process.env.CRON_SECRET?.trim();
+  const authHeader = req.headers.get('authorization')?.trim();
+  const url = new URL(req.url);
+  const querySecret = url.searchParams.get('secret')?.trim();
+
+  // Official Vercel Cron sends x-vercel-cron header (and Authorization: Bearer CRON_SECRET if configured)
+  if (secret) {
+    return authHeader === `Bearer ${secret}` || querySecret === secret;
+  }
+  return req.headers.get('x-vercel-cron') === '1';
 }
 
 export async function isAdminAuthenticated(): Promise<boolean> {

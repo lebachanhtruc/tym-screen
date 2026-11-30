@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { requireStudioSession } from '@/lib/auth';
 import {
   createPlaylist,
   deletePlaylist,
@@ -8,6 +9,8 @@ import {
 
 export async function POST(req: Request) {
   try {
+    const { session, errorResponse } = await requireStudioSession();
+    if (errorResponse) return errorResponse;
     const body = (await req.json()) as {
       name?: string;
       description?: string;
@@ -19,7 +22,7 @@ export async function POST(req: Request) {
     const playlist = await createPlaylist({
       name: body.name.trim(),
       description: body.description,
-      venueId: body.venueId ?? null,
+      venueId: session.role === 'venue_owner' ? session.venueId : (body.venueId ?? null),
     });
     return NextResponse.json({ playlist }, { status: 201 });
   } catch (err) {
@@ -32,6 +35,8 @@ export async function POST(req: Request) {
 
 export async function PATCH(req: Request) {
   try {
+    const { errorResponse } = await requireStudioSession();
+    if (errorResponse) return errorResponse;
     const body = (await req.json()) as {
       playlistId?: string;
       name?: string;
@@ -60,6 +65,8 @@ export async function PATCH(req: Request) {
 
 export async function DELETE(req: Request) {
   try {
+    const { errorResponse } = await requireStudioSession();
+    if (errorResponse) return errorResponse;
     const url = new URL(req.url);
     const id = url.searchParams.get('id')?.trim();
     if (!id) {

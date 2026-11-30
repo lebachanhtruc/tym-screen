@@ -29,11 +29,11 @@ describe('app-release semver & OTA capability helpers', () => {
     expect(supportsInAppOta('1.4.2')).toBe(true);
   });
 
-  it('returns valid v1.7.0 release metadata with 64-hex SHA-256 checksum', () => {
+  it('returns valid v1.8.0 release metadata with 64-hex SHA-256 checksum', () => {
     const rel = getLatestAppRelease();
-    expect(rel.versionName).toBe('1.7.0');
-    expect(rel.versionCode).toBe(5);
-    expect(rel.apkUrl).toContain('tym-screen-v1.7.0.apk');
+    expect(rel.versionName).toBe('1.8.0');
+    expect(rel.versionCode).toBe(6);
+    expect(rel.apkUrl).toContain('tym-screen-v1.8.0.apk');
     expect(rel.sha256).toMatch(/^[a-f0-9]{64}$/);
     expect(rel.fileSizeBytes).toBeGreaterThan(1_000_000);
   });

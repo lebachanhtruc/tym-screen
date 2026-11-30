@@ -25,6 +25,7 @@ import type {
   StudioUser,
   StudioUserRole,
   Venue,
+  VisionAuditResult,
 } from './types';
 import { getLocalMediaDir, resolveSafeLocalMediaPath } from './r2';
 import { compareSemver, getLatestAppRelease } from './app-release';
@@ -381,6 +382,8 @@ export async function getDashboardState(): Promise<{
         screenshotRequestedAt: s.screenshot_requested_at ?? null,
         lastScreenshotUrl: s.last_screenshot_url ?? null,
         lastScreenshotAt: s.last_screenshot_at ?? null,
+        offlineAlertSentAt: s.offline_alert_sent_at ?? null,
+        lastVisionAudit: (s.last_vision_audit as VisionAuditResult | null) ?? null,
         lastSeenAt: s.last_seen_at,
         lastPlayingTitle: s.last_playing_title,
         freeStorageMb: s.free_storage_mb,
@@ -1996,4 +1999,115 @@ export async function getProofOfPlayReport(params: {
     screens,
     clips,
   };
+}
+
+// ============================================================================
+// SPRINT 5 & 6: ALERT DEDUP / RECOVERY SWEEP & AI VISION AUDIT PERSISTENCE
+// ============================================================================
+export async function runOfflineAlertSweep(now: Date = new Date()): Promise<{
+  newlyOffline: OfflineAlertItem[];
+  recovered: { screenId: string; screenName: string; venueName: string }[];
+  allActiveOffline: OfflineAlertItem[];
+}> {
+  const [state, settings] = await Promise.all([getDashboardState(), getAlertSettings()]);
+  const thresholdMs = settings.offlineThresholdMin * 60 * 1000;
+  const nowIso = now.toISOString();
+
+  const newlyOffline: OfflineAlertItem[] = [];
+  const recovered: { screenId: string; screenName: string; venueName: string }[] = [];
+  const allActiveOffline: OfflineAlertItem[] = [];
+
+  const sb = getSupabaseAdmin();
+  const localStore = sb ? null : readLocalStore();
+  let localDirty = false;
+
+  for (const scr of state.screens) {
+    if (scr.status !== 'paired') continue;
+    const venue = state.venues.find((v) => v.id === scr.venueId);
+    const tz = venue?.timezone ?? 'America/Toronto';
+    const venueName = venue?.name ?? 'TYM Screen';
+
+    const shouldBeAwake = isWithinActiveHours({
+      activeHours: scr.activeHours,
+      timezone: tz,
+      now,
+    });
+
+    const elapsedMs = scr.lastSeenAt
+      ? now.getTime() - new Date(scr.lastSeenAt).getTime()
+      : thresholdMs;
+    const isOffline = shouldBeAwake && elapsedMs >= thresholdMs;
+
+    if (isOffline) {
+      const item: OfflineAlertItem = {
+        screenId: scr.id,
+        screenName: scr.name,
+        venueName,
+        minutesOffline: Math.floor(elapsedMs / 60000),
+        lastSeenAt: scr.lastSeenAt ?? null,
+      };
+      allActiveOffline.push(item);
+
+      // Deduplicate: alert only once per outage incident
+      if (!scr.offlineAlertSentAt) {
+        newlyOffline.push(item);
+        if (sb) {
+          await sb
+            .from('screens')
+            .update({ offline_alert_sent_at: nowIso })
+            .eq('id', scr.id);
+        } else if (localStore) {
+          const target = localStore.screens.find((x) => x.id === scr.id);
+          if (target) {
+            target.offlineAlertSentAt = nowIso;
+            localDirty = true;
+          }
+        }
+      }
+    } else if (scr.offlineAlertSentAt && scr.lastSeenAt && elapsedMs < thresholdMs) {
+      // TV came back online -> send 1 recovery ping & clear lock
+      recovered.push({ screenId: scr.id, screenName: scr.name, venueName });
+      if (sb) {
+        await sb
+          .from('screens')
+          .update({ offline_alert_sent_at: null })
+          .eq('id', scr.id);
+      } else if (localStore) {
+        const target = localStore.screens.find((x) => x.id === scr.id);
+        if (target) {
+          target.offlineAlertSentAt = null;
+          localDirty = true;
+        }
+      }
+    }
+  }
+
+  if (localDirty && localStore) {
+    saveLocalStore(localStore);
+  }
+
+  return { newlyOffline, recovered, allActiveOffline };
+}
+
+export async function saveScreenVisionAudit(
+  screenId: string,
+  audit: VisionAuditResult
+): Promise<VisionAuditResult> {
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { error } = await sb
+      .from('screens')
+      .update({ last_vision_audit: audit })
+      .eq('id', screenId);
+    if (error) throw error;
+    return audit;
+  }
+
+  const store = readLocalStore();
+  const scr = store.screens.find((s) => s.id === screenId);
+  if (scr) {
+    scr.lastVisionAudit = audit;
+    saveLocalStore(store);
+  }
+  return audit;
 }

@@ -1,8 +1,11 @@
 import { NextResponse } from 'next/server';
+import { requireStudioSession } from '@/lib/auth';
 import { createScreenSchedule, deleteScreenSchedule } from '@/lib/store';
 
 export async function POST(req: Request) {
   try {
+    const { errorResponse } = await requireStudioSession();
+    if (errorResponse) return errorResponse;
     const body = (await req.json()) as {
       screenId?: string;
       playlistId?: string;
@@ -82,6 +85,8 @@ export async function POST(req: Request) {
 
 export async function DELETE(req: Request) {
   try {
+    const { errorResponse } = await requireStudioSession();
+    if (errorResponse) return errorResponse;
     const { searchParams } = new URL(req.url);
     const id = searchParams.get('id');
     if (!id) {
