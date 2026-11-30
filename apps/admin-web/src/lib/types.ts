@@ -144,6 +144,10 @@ export interface Screen {
   activeHours?: ActiveHoursConfig | null;
   flashNotice?: FlashNoticeConfig | null;
   overlayConfig?: OverlayConfig | null;
+  tags: string[];
+  pixelShiftEnabled: boolean;
+  dailyRestartHour?: number | null;
+  restartRequestedAt?: string | null;
   manifestVersion: number;
   appVersion?: string | null;
   otaPromptAt?: string | null;
@@ -203,6 +207,9 @@ export interface DeviceSyncManifest {
   activeHours?: ActiveHoursConfig | null;
   flashNotice?: FlashNoticeConfig | null;
   overlayConfig?: OverlayConfig | null;
+  pixelShiftEnabled: boolean;
+  dailyRestartHour?: number | null;
+  restartRequestedAt?: string | null;
   screenshotRequestedAt?: string | null;
   appUpdate?: AppUpdateInfo | null;
   playlists: SyncManifestPlaylist[];

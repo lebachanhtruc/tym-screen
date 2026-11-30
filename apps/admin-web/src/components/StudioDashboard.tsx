@@ -38,6 +38,9 @@ import {
   Minimize2,
   Pencil,
   Megaphone,
+  Tag,
+  RotateCcw,
+  Layers,
 } from 'lucide-react';
 import type {
   ActiveHoursConfig,
@@ -116,6 +119,9 @@ export function StudioDashboard({ onLogout }: { onLogout: () => Promise<void> })
   const [tab, setTab] = useState<TabKey>('screens');
   const [state, setState] = useState<DashboardStateResponse | null>(null);
   const [selectedVenueFilter, setSelectedVenueFilter] = useState<string>('all');
+  const [selectedTagFilter, setSelectedTagFilter] = useState<string>('all');
+  const [bulkPlaylistId, setBulkPlaylistId] = useState<string>('');
+  const [editingTagsScreen, setEditingTagsScreen] = useState<{ id: string; name: string; raw: string } | null>(null);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState<string | null>(null);
   const [showPairingModal, setShowPairingModal] = useState(false);
@@ -222,11 +228,23 @@ export function StudioDashboard({ onLogout }: { onLogout: () => Promise<void> })
     );
   }, [activePlaylist, state]);
 
+  const allTags = useMemo(() => {
+    if (!state) return [] as string[];
+    const set = new Set<string>();
+    for (const s of state.screens) {
+      for (const t of s.tags ?? []) set.add(t);
+    }
+    return Array.from(set).sort();
+  }, [state]);
+
   const filteredScreens = useMemo(() => {
     if (!state) return [];
-    if (selectedVenueFilter === 'all') return state.screens;
-    return state.screens.filter((s) => s.venueId === selectedVenueFilter);
-  }, [state, selectedVenueFilter]);
+    return state.screens.filter((s) => {
+      if (selectedVenueFilter !== 'all' && s.venueId !== selectedVenueFilter) return false;
+      if (selectedTagFilter !== 'all' && !(s.tags ?? []).includes(selectedTagFilter)) return false;
+      return true;
+    });
+  }, [state, selectedVenueFilter, selectedTagFilter]);
 
   const filteredMedia = useMemo(() => {
     if (!state) return [];
@@ -248,6 +266,10 @@ export function StudioDashboard({ onLogout }: { onLogout: () => Promise<void> })
       activeHours?: ActiveHoursConfig | null;
       flashNotice?: FlashNoticeConfig | null;
       overlayConfig?: OverlayConfig | null;
+      tags?: string[];
+      pixelShiftEnabled?: boolean;
+      dailyRestartHour?: number | null;
+      requestRestart?: boolean;
       triggerOtaPrompt?: boolean;
       requestScreenshot?: boolean;
       forceBump?: boolean;
@@ -265,6 +287,44 @@ export function StudioDashboard({ onLogout }: { onLogout: () => Promise<void> })
     } else {
       const data = (await res.json()) as { error?: string };
       showToast(`Lỗi: ${data.error || 'Không thể cập nhật TV'}`);
+    }
+  }
+
+  async function handleBulkPushPlaylist() {
+    if (!bulkPlaylistId) return;
+    const tag = selectedTagFilter === 'all' ? '__all__' : selectedTagFilter;
+    const res = await fetch('/api/screens/bulk', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ tag, defaultPlaylistId: bulkPlaylistId }),
+    });
+    if (res.ok) {
+      const data = (await res.json()) as { updatedCount: number };
+      await fetchState();
+      showToast(
+        `Đã đẩy Playlist hàng loạt xuống ${data.updatedCount} TV (${tag === '__all__' ? 'Tất cả TV' : `#${tag}`})!`
+      );
+    }
+  }
+
+  async function handleBulkRestart() {
+    const tag = selectedTagFilter === 'all' ? '__all__' : selectedTagFilter;
+    if (
+      !window.confirm(
+        `Khởi động lại bộ phát TYM Screen trên tất cả TV thuộc nhóm "${tag === '__all__' ? 'Tất cả TV' : `#${tag}`}"?`
+      )
+    ) {
+      return;
+    }
+    const res = await fetch('/api/screens/bulk', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ tag, requestRestart: true }),
+    });
+    if (res.ok) {
+      const data = (await res.json()) as { updatedCount: number };
+      await fetchState();
+      showToast(`Đã gửi lệnh Restart bộ phát tới ${data.updatedCount} TV!`);
     }
   }
 
@@ -694,6 +754,77 @@ export function StudioDashboard({ onLogout }: { onLogout: () => Promise<void> })
         {/* ===================== TAB 1: SCREENS / FLEET ===================== */}
         {tab === 'screens' && (
           <section className="space-y-4">
+            {/* Sprint 3: Screen Tag Filter & Bulk Fleet Action Bar */}
+            {state.screens.length > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/8 bg-[#11151C] px-4 py-3">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+                    <Tag className="h-3.5 w-3.5 text-[#D4A853]" />
+                    Nhóm TV:
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedTagFilter('all')}
+                    className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition ${
+                      selectedTagFilter === 'all'
+                        ? 'border-[#D4A853] bg-[#D4A853]/20 text-[#F5DFAC]'
+                        : 'border-white/10 bg-[#090B0F] text-zinc-400 hover:text-zinc-200'
+                    }`}
+                  >
+                    Tất cả ({state.screens.length})
+                  </button>
+                  {allTags.map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      onClick={() => setSelectedTagFilter(t)}
+                      className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition ${
+                        selectedTagFilter === t
+                          ? 'border-[#D4A853] bg-[#D4A853]/20 text-[#F5DFAC]'
+                          : 'border-white/10 bg-[#090B0F] text-zinc-400 hover:text-zinc-200'
+                      }`}
+                    >
+                      #{t}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    value={bulkPlaylistId}
+                    onChange={(e) => setBulkPlaylistId(e.target.value)}
+                    aria-label="Đẩy Playlist hàng loạt"
+                    className="rounded-lg border border-white/12 bg-[#090B0F] px-2.5 py-1.5 text-[11px] text-white outline-none focus:border-[#D4A853]"
+                  >
+                    <option value="">Đẩy Playlist cho cả nhóm...</option>
+                    {state.playlists.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => void handleBulkPushPlaylist()}
+                    disabled={!bulkPlaylistId}
+                    className="inline-flex items-center gap-1 rounded-lg bg-[#D4A853]/20 px-2.5 py-1.5 text-[11px] font-bold text-[#F5DFAC] ring-1 ring-[#D4A853]/40 hover:bg-[#D4A853]/30 disabled:opacity-40"
+                  >
+                    <Layers className="h-3 w-3" />
+                    Đẩy nhóm ({filteredScreens.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleBulkRestart()}
+                    title="Khởi động lại bộ phát TV trên tất cả màn hình trong nhóm này"
+                    className="inline-flex items-center gap-1 rounded-lg border border-white/12 bg-[#090B0F] px-2.5 py-1.5 text-[11px] font-semibold text-zinc-300 hover:border-amber-400/50 hover:text-amber-200"
+                  >
+                    <RotateCcw className="h-3 w-3" />
+                    Restart nhóm
+                  </button>
+                </div>
+              </div>
+            )}
+
             {filteredScreens.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-white/15 bg-[#11151C] p-12 text-center">
                 <Tv className="mx-auto mb-3 h-10 w-10 text-zinc-600" />
@@ -800,6 +931,29 @@ export function StudioDashboard({ onLogout }: { onLogout: () => Promise<void> })
                           <p className="text-xs text-zinc-400">
                             {venue?.name ?? 'Chưa gắn quán'} · {venue?.timezone ?? 'America/Toronto'}
                           </p>
+                          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                            {(screen.tags ?? []).map((t) => (
+                              <span
+                                key={t}
+                                className="rounded-md bg-white/6 px-2 py-0.5 text-[10px] font-medium text-zinc-300"
+                              >
+                                #{t}
+                              </span>
+                            ))}
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setEditingTagsScreen({
+                                  id: screen.id,
+                                  name: screen.name,
+                                  raw: (screen.tags ?? []).join(', '),
+                                })
+                              }
+                              className="rounded-md border border-dashed border-white/15 px-1.5 py-0.5 text-[10px] text-zinc-400 hover:border-[#D4A853]/50 hover:text-[#F5DFAC]"
+                            >
+                              + Tag
+                            </button>
+                          </div>
                         </div>
 
                         <div className="flex flex-wrap items-center gap-1.5">
@@ -1109,6 +1263,44 @@ export function StudioDashboard({ onLogout }: { onLogout: () => Promise<void> })
                               : screen.overlayConfig?.qrEnabled || screen.overlayConfig?.tickerEnabled
                                 ? 'QR / Chữ chạy: BẬT'
                                 : 'Thông báo & QR'}
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void patchScreen(
+                                screen.id,
+                                { pixelShiftEnabled: !screen.pixelShiftEnabled },
+                                screen.pixelShiftEnabled
+                                  ? `Đã tắt chống lưu ảnh (Pixel Shift) trên ${screen.name}`
+                                  : `Đã bật chống lưu ảnh (±3px mỗi 10 phút) bảo vệ tấm nền ${screen.name}`
+                              )
+                            }
+                            title="Dịch nhẹ khung hình ±3px mỗi 10 phút giúp chống lưu ảnh/cháy tấm nền khi chiếu menu tĩnh"
+                            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                              screen.pixelShiftEnabled
+                                ? 'border-emerald-500/40 bg-emerald-500/12 text-emerald-300'
+                                : 'border-white/12 bg-[#090B0F] text-zinc-300 hover:border-emerald-500/40'
+                            }`}
+                          >
+                            <Sparkles className="h-3.5 w-3.5" />
+                            {screen.pixelShiftEnabled ? 'Chống lưu ảnh: BẬT' : 'Chống lưu ảnh'}
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void patchScreen(
+                                screen.id,
+                                { requestRestart: true },
+                                `Đã gửi lệnh khởi động lại bộ phát (dọn RAM) tới ${screen.name}`
+                              )
+                            }
+                            title="Khởi động lại bộ phát video trên TV từ xa (tự làm mới RAM mỗi 04:00 sáng)"
+                            className="inline-flex items-center gap-1.5 rounded-xl border border-white/12 bg-[#090B0F] px-3 py-2 text-xs font-semibold text-zinc-200 transition hover:border-amber-400/50 hover:text-amber-200"
+                          >
+                            <RotateCcw className="h-3.5 w-3.5" />
+                            Restart TV
                           </button>
 
                           <button
@@ -1955,6 +2147,61 @@ export function StudioDashboard({ onLogout }: { onLogout: () => Promise<void> })
           onClose={() => setShowAlertModal(false)}
           onSaved={fetchState}
         />
+      )}
+
+      {/* Edit Screen Tags Modal */}
+      {editingTagsScreen && (
+        <div
+          onClick={() => setEditingTagsScreen(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur"
+        >
+          <form
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const parsed = editingTagsScreen.raw
+                .split(',')
+                .map((x) => x.trim().toLowerCase().replace(/^#/, ''))
+                .filter(Boolean);
+              await patchScreen(
+                editingTagsScreen.id,
+                { tags: parsed },
+                `Đã cập nhật nhóm Tag cho ${editingTagsScreen.name}`
+              );
+              setEditingTagsScreen(null);
+            }}
+            className="w-full max-w-sm rounded-2xl border border-[#D4A853]/35 bg-[#11151C] p-5 space-y-4 shadow-2xl"
+          >
+            <div>
+              <h3 className="text-sm font-bold text-white">Gắn Nhóm Tag — {editingTagsScreen.name}</h3>
+              <p className="mt-1 text-xs text-zinc-400">
+                Nhập các tag cách nhau bằng dấu phẩy (VD: <code>cua-kinh, menu-chinh, brossard</code>).
+              </p>
+            </div>
+            <input
+              type="text"
+              value={editingTagsScreen.raw}
+              onChange={(e) => setEditingTagsScreen({ ...editingTagsScreen, raw: e.target.value })}
+              placeholder="cua-kinh, brossard"
+              className="w-full rounded-xl border border-white/12 bg-[#090B0F] px-3.5 py-2.5 text-xs text-white outline-none focus:border-[#D4A853]"
+            />
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setEditingTagsScreen(null)}
+                className="rounded-xl border border-white/12 px-3.5 py-2 text-xs text-zinc-300"
+              >
+                Hủy
+              </button>
+              <button
+                type="submit"
+                className="rounded-xl bg-[#D4A853] px-4 py-2 text-xs font-bold text-black"
+              >
+                Lưu Tag
+              </button>
+            </div>
+          </form>
+        </div>
       )}
 
       {/* Rename TV Modal */}

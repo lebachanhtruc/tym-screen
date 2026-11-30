@@ -25,6 +25,10 @@ export async function PATCH(
       activeHours?: ActiveHoursConfig | null;
       flashNotice?: FlashNoticeConfig | null;
       overlayConfig?: OverlayConfig | null;
+      tags?: string[];
+      pixelShiftEnabled?: boolean;
+      dailyRestartHour?: number | null;
+      requestRestart?: boolean;
       triggerOtaPrompt?: boolean;
       requestScreenshot?: boolean;
       forceBump?: boolean;
@@ -91,6 +95,10 @@ export async function PATCH(
       activeHours: body.activeHours,
       flashNotice: body.flashNotice,
       overlayConfig: body.overlayConfig,
+      tags: Array.isArray(body.tags) ? body.tags : undefined,
+      pixelShiftEnabled: body.pixelShiftEnabled,
+      dailyRestartHour: body.dailyRestartHour,
+      requestRestart: body.requestRestart,
       triggerOtaPrompt: body.triggerOtaPrompt,
       requestScreenshot: body.requestScreenshot,
       forceBump: body.forceBump,

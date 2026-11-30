@@ -232,6 +232,9 @@ function seedLocalStoreIfMissing(): LocalStoreData {
         muted: true,
         volumePct: 100,
         defaultPlaylistId: DEFAULT_PLAYLIST_ALL_DAY_ID,
+        tags: ['cua-kinh', 'brossard'],
+        pixelShiftEnabled: true,
+        dailyRestartHour: 4,
         manifestVersion: 1,
         appVersion: '1.0.0',
         lastSeenAt: now,
@@ -360,6 +363,10 @@ export async function getDashboardState(): Promise<{
         activeHours: (s.active_hours as ActiveHoursConfig | null) ?? null,
         flashNotice: (s.flash_notice as FlashNoticeConfig | null) ?? null,
         overlayConfig: (s.overlay_config as OverlayConfig | null) ?? null,
+        tags: Array.isArray(s.tags) ? (s.tags as string[]) : [],
+        pixelShiftEnabled: Boolean(s.pixel_shift_enabled),
+        dailyRestartHour: typeof s.daily_restart_hour === 'number' ? s.daily_restart_hour : 4,
+        restartRequestedAt: s.restart_requested_at ?? null,
         manifestVersion: s.manifest_version,
         appVersion: s.app_version,
         otaPromptAt: s.ota_prompt_at ?? null,
@@ -401,6 +408,9 @@ export async function getDashboardState(): Promise<{
         ...s,
         scaleMode: s.scaleMode === 'fill' ? 'fill' : 'fit',
         volumePct: typeof s.volumePct === 'number' ? s.volumePct : 100,
+        tags: Array.isArray(s.tags) ? s.tags : [],
+        pixelShiftEnabled: Boolean(s.pixelShiftEnabled),
+        dailyRestartHour: s.dailyRestartHour !== undefined ? s.dailyRestartHour : 4,
       })),
     schedules: data.schedules,
   };
@@ -718,6 +728,9 @@ export async function registerPendingDevice(params: {
       muted: false,
       volumePct: 100,
       defaultPlaylistId: null,
+      tags: [],
+      pixelShiftEnabled: false,
+      dailyRestartHour: 4,
       manifestVersion: 1,
       appVersion: params.appVersion ?? '1.0.0',
       lastSeenAt: now,
@@ -790,6 +803,9 @@ export async function claimScreenByCode(params: {
         muted: updated.muted,
         volumePct: typeof updated.volume_pct === 'number' ? updated.volume_pct : 100,
         defaultPlaylistId: updated.default_playlist_id,
+        tags: Array.isArray(updated.tags) ? (updated.tags as string[]) : [],
+        pixelShiftEnabled: Boolean(updated.pixel_shift_enabled),
+        dailyRestartHour: typeof updated.daily_restart_hour === 'number' ? updated.daily_restart_hour : 4,
         manifestVersion: updated.manifest_version,
         updatedAt: updated.updated_at,
       },
@@ -870,6 +886,10 @@ export async function updateScreenSettings(
     activeHours?: ActiveHoursConfig | null;
     flashNotice?: FlashNoticeConfig | null;
     overlayConfig?: OverlayConfig | null;
+    tags?: string[];
+    pixelShiftEnabled?: boolean;
+    dailyRestartHour?: number | null;
+    requestRestart?: boolean;
     triggerOtaPrompt?: boolean;
     requestScreenshot?: boolean;
     forceBump?: boolean;
@@ -879,6 +899,16 @@ export async function updateScreenSettings(
   const clampedVol =
     patch.volumePct !== undefined
       ? Math.max(0, Math.min(100, Math.round(patch.volumePct)))
+      : undefined;
+  const cleanTags =
+    patch.tags !== undefined
+      ? Array.from(
+          new Set(
+            patch.tags
+              .map((t) => t.trim().toLowerCase().replace(/^#/, ''))
+              .filter(Boolean)
+          )
+        )
       : undefined;
   const sb = getSupabaseAdmin();
   if (sb) {
@@ -901,6 +931,16 @@ export async function updateScreenSettings(
           patch.flashNotice !== undefined ? patch.flashNotice : (cur.flash_notice ?? null),
         overlay_config:
           patch.overlayConfig !== undefined ? patch.overlayConfig : (cur.overlay_config ?? null),
+        tags: cleanTags !== undefined ? cleanTags : (cur.tags ?? []),
+        pixel_shift_enabled:
+          patch.pixelShiftEnabled !== undefined
+            ? patch.pixelShiftEnabled
+            : Boolean(cur.pixel_shift_enabled),
+        daily_restart_hour:
+          patch.dailyRestartHour !== undefined
+            ? patch.dailyRestartHour
+            : (cur.daily_restart_hour ?? 4),
+        restart_requested_at: patch.requestRestart ? now : (cur.restart_requested_at ?? null),
         ota_prompt_at: patch.triggerOtaPrompt ? now : (cur.ota_prompt_at ?? null),
         screenshot_requested_at: patch.requestScreenshot
           ? now
@@ -927,6 +967,10 @@ export async function updateScreenSettings(
       activeHours: (data.active_hours as ActiveHoursConfig | null) ?? null,
       flashNotice: (data.flash_notice as FlashNoticeConfig | null) ?? null,
       overlayConfig: (data.overlay_config as OverlayConfig | null) ?? null,
+      tags: Array.isArray(data.tags) ? (data.tags as string[]) : [],
+      pixelShiftEnabled: Boolean(data.pixel_shift_enabled),
+      dailyRestartHour: typeof data.daily_restart_hour === 'number' ? data.daily_restart_hour : 4,
+      restartRequestedAt: data.restart_requested_at ?? null,
       manifestVersion: data.manifest_version,
       appVersion: data.app_version ?? null,
       otaPromptAt: data.ota_prompt_at ?? null,
@@ -955,6 +999,10 @@ export async function updateScreenSettings(
   if (patch.activeHours !== undefined) scr.activeHours = patch.activeHours;
   if (patch.flashNotice !== undefined) scr.flashNotice = patch.flashNotice;
   if (patch.overlayConfig !== undefined) scr.overlayConfig = patch.overlayConfig;
+  if (cleanTags !== undefined) scr.tags = cleanTags;
+  if (patch.pixelShiftEnabled !== undefined) scr.pixelShiftEnabled = patch.pixelShiftEnabled;
+  if (patch.dailyRestartHour !== undefined) scr.dailyRestartHour = patch.dailyRestartHour;
+  if (patch.requestRestart) scr.restartRequestedAt = now;
   if (patch.triggerOtaPrompt) scr.otaPromptAt = now;
   if (patch.requestScreenshot) scr.screenshotRequestedAt = now;
   scr.manifestVersion += 1;
@@ -1065,6 +1113,10 @@ export async function buildDeviceSyncManifest(
       activeHours: (s.active_hours as ActiveHoursConfig | null) ?? null,
       flashNotice: (s.flash_notice as FlashNoticeConfig | null) ?? null,
       overlayConfig: (s.overlay_config as OverlayConfig | null) ?? null,
+      tags: Array.isArray(s.tags) ? (s.tags as string[]) : [],
+      pixelShiftEnabled: Boolean(s.pixel_shift_enabled),
+      dailyRestartHour: typeof s.daily_restart_hour === 'number' ? s.daily_restart_hour : 4,
+      restartRequestedAt: s.restart_requested_at ?? null,
       manifestVersion: s.manifest_version,
       otaPromptAt: s.ota_prompt_at ?? null,
       otaReadyVersion: s.ota_ready_version ?? null,
@@ -1141,6 +1193,9 @@ export async function buildDeviceSyncManifest(
     activeHours: screen.activeHours ?? null,
     flashNotice: screen.flashNotice ?? null,
     overlayConfig: screen.overlayConfig ?? null,
+    pixelShiftEnabled: Boolean(screen.pixelShiftEnabled),
+    dailyRestartHour: screen.dailyRestartHour !== undefined ? screen.dailyRestartHour : 4,
+    restartRequestedAt: screen.restartRequestedAt ?? null,
     screenshotRequestedAt: screen.screenshotRequestedAt ?? null,
     appUpdate: {
       versionName: latestRelease.versionName,
@@ -1590,4 +1645,30 @@ export async function evaluateOfflineAlerts(now: Date = new Date()): Promise<Off
     }
   }
   return alerts;
+}
+
+// ============================================================================
+// SPRINT 3: BULK FLEET ACTIONS BY TAG
+// ============================================================================
+export async function bulkUpdateScreensByTag(params: {
+  tag: string;
+  defaultPlaylistId?: string | null;
+  flashNotice?: FlashNoticeConfig | null;
+  pixelShiftEnabled?: boolean;
+  requestRestart?: boolean;
+}): Promise<number> {
+  const cleanTag = params.tag.trim().toLowerCase().replace(/^#/, '');
+  const state = await getDashboardState();
+  const targets = state.screens.filter((s) =>
+    cleanTag === '__all__' ? true : (s.tags ?? []).includes(cleanTag)
+  );
+  for (const scr of targets) {
+    await updateScreenSettings(scr.id, {
+      defaultPlaylistId: params.defaultPlaylistId,
+      flashNotice: params.flashNotice,
+      pixelShiftEnabled: params.pixelShiftEnabled,
+      requestRestart: params.requestRestart,
+    });
+  }
+  return targets.length;
 }

@@ -56,6 +56,18 @@ class DevicePrefs(private val context: Context) {
         prefs.edit().putString(KEY_LAST_SCREENSHOT_REQ_AT, timestampIso).apply()
     }
 
+    fun getLastRestartReqAt(): String? = prefs.getString(KEY_LAST_RESTART_REQ_AT, null)
+
+    fun setLastRestartReqAt(timestampIso: String?) {
+        prefs.edit().putString(KEY_LAST_RESTART_REQ_AT, timestampIso).apply()
+    }
+
+    fun getLastDailyRefreshDate(): String? = prefs.getString(KEY_LAST_DAILY_REFRESH_DATE, null)
+
+    fun setLastDailyRefreshDate(yyyyMmDd: String?) {
+        prefs.edit().putString(KEY_LAST_DAILY_REFRESH_DATE, yyyyMmDd).apply()
+    }
+
     fun saveManifest(manifest: DeviceSyncManifest) {
         val tmp = File(context.filesDir, "cached_manifest.json.tmp")
         tmp.writeText(json.encodeToString(manifest))
@@ -85,5 +97,7 @@ class DevicePrefs(private val context: Context) {
         private const val KEY_LAST_ETAG = "last_etag"
         private const val KEY_LAST_PROMPTED_OTA_AT = "last_prompted_ota_at"
         private const val KEY_LAST_SCREENSHOT_REQ_AT = "last_screenshot_req_at"
+        private const val KEY_LAST_RESTART_REQ_AT = "last_restart_req_at"
+        private const val KEY_LAST_DAILY_REFRESH_DATE = "last_daily_refresh_date"
     }
 }

@@ -35,6 +35,7 @@ import ca.tymproduction.screen.sync.OfflineCacheManager
 import ca.tymproduction.screen.sync.OtaUpdateManager
 import ca.tymproduction.screen.sync.ScheduleResolver
 import java.time.Instant
+import java.time.ZoneId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -210,11 +211,47 @@ class MainActivity : AppCompatActivity() {
         scheduleTickJob?.cancel()
         scheduleTickJob = lifecycleScope.launch {
             while (isActive) {
-                delay(15_000L) // Evaluate offline Active Hours & Dayparting schedule every 15s
+                delay(15_000L) // Evaluate offline Active Hours, Dayparting, Pixel Shift & Watchdog every 15s
                 currentManifest?.let { manifest ->
                     evaluateAndPlayActivePlaylist(manifest)
+                    applyPixelShift(manifest)
+                    checkDailyAutoRefreshWatchdog(manifest)
                 }
             }
+        }
+    }
+
+    private fun applyPixelShift(manifest: DeviceSyncManifest) {
+        if (!manifest.pixelShiftEnabled || isBlackoutMode) {
+            playerView.setPixelShift(0f, 0f)
+            return
+        }
+        val orbit = arrayOf(
+            0f to 0f,
+            3f to 0f,
+            3f to 3f,
+            0f to 3f,
+            -3f to 3f,
+            -3f to 0f,
+            -3f to -3f,
+            0f to -3f,
+        )
+        val step = ((System.currentTimeMillis() / 600_000L) % orbit.size).toInt()
+        val (dx, dy) = orbit[step]
+        playerView.setPixelShift(dx, dy)
+    }
+
+    private fun checkDailyAutoRefreshWatchdog(manifest: DeviceSyncManifest) {
+        val targetHour = manifest.dailyRestartHour ?: return
+        if (targetHour !in 0..23) return
+        val zone = runCatching { ZoneId.of(manifest.timezone.ifBlank { "America/Toronto" }) }
+            .getOrElse { ZoneId.of("America/Toronto") }
+        val local = Instant.now().atZone(zone)
+        val todayIso = local.toLocalDate().toString()
+        if (local.hour == targetHour && local.minute in 0..4 && prefs.getLastDailyRefreshDate() != todayIso) {
+            prefs.setLastDailyRefreshDate(todayIso)
+            playerView.softResetPlayer()
+            recreate()
         }
     }
 
@@ -323,6 +360,18 @@ class MainActivity : AppCompatActivity() {
 
         // Honor remote live screenshot capture request (once per requested timestamp)
         handleScreenshotRequest(baseUrl, token, currentManifest)
+
+        // Honor remote app restart / decoder refresh command (once per requested timestamp)
+        val restartReq = currentManifest?.restartRequestedAt?.trim()
+        if (!restartReq.isNullOrEmpty() && restartReq != prefs.getLastRestartReqAt()) {
+            prefs.setLastRestartReqAt(restartReq)
+            withContext(Dispatchers.Main) {
+                showTransientHud("Đang khởi động lại bộ phát TYM Screen...")
+                playerView.softResetPlayer()
+                recreate()
+            }
+            return
+        }
 
         // Send lightweight heartbeat telemetry
         val hb = HeartbeatPayload(

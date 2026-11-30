@@ -331,6 +331,35 @@ class RotatedTexturePlayerView @JvmOverloads constructor(
     }
 
     /**
+     * Subtle ±3px anti-burn-in pixel shift orbit to protect panels showing static menus.
+     */
+    fun setPixelShift(offsetX: Float, offsetY: Float) {
+        if (textureView.translationX != offsetX || textureView.translationY != offsetY) {
+            textureView.translationX = offsetX
+            textureView.translationY = offsetY
+            imageView.translationX = offsetX
+            imageView.translationY = offsetY
+        }
+    }
+
+    /**
+     * Releases and rebuilds ExoPlayer cleanly to clear decoder memory on multi-week 24/7 loops.
+     */
+    fun softResetPlayer() {
+        val currentEntries = playlist
+        mainHandler.removeCallbacks(imageAdvanceRunnable)
+        exoPlayer?.clearVideoSurface()
+        exoPlayer?.release()
+        exoPlayer = null
+        initPlayer()
+        surface?.let { exoPlayer?.setVideoSurface(it) }
+        if (currentEntries.isNotEmpty()) {
+            playlist = emptyList()
+            setPlaylist(currentEntries)
+        }
+    }
+
+    /**
      * Stops hardware video decoding completely during Blackout Sleep Mode to minimize panel & SoC load.
      */
     fun enterBlackoutSleep() {

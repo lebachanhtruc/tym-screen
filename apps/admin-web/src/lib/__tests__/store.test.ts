@@ -4,6 +4,7 @@ import path from 'path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   buildDeviceSyncManifest,
+  bulkUpdateScreensByTag,
   claimScreenByCode,
   createPlaylist,
   createScreenSchedule,
@@ -165,17 +166,30 @@ describe('TYM Screen Store — End-to-End Pairing, Sync Manifest & Heartbeat', (
     expect(upgradedScreen?.appVersion).toBe('1.3.0');
     expect(upgradedScreen?.otaReadyVersion).toBeNull();
 
-    // 10. Sprint 1: scaleMode ('fill'), volumePct (35%), remote screenshot capture, offline alerts & full CRUD
+    // 10. Sprint 1 + Sprint 3: scaleMode, volumePct, screenshot, tags, pixelShift, restart & bulk push
     await updateScreenSettings(claimed.screen.id, {
       name: 'TV Cửa Kính Số 2 — Renamed',
       scaleMode: 'fill',
       volumePct: 35,
+      tags: ['brossard', 'cua-kinh'],
+      pixelShiftEnabled: true,
+      requestRestart: true,
       requestScreenshot: true,
     });
     const sync4 = await buildDeviceSyncManifest(claimed.deviceToken, 'http://localhost:3050');
     expect(sync4!.manifest.scaleMode).toBe('fill');
     expect(sync4!.manifest.volumePct).toBe(35);
+    expect(sync4!.manifest.pixelShiftEnabled).toBe(true);
+    expect(sync4!.manifest.restartRequestedAt).toBeTruthy();
     expect(sync4!.manifest.screenshotRequestedAt).toBeTruthy();
+
+    const bulkCount = await bulkUpdateScreensByTag({
+      tag: 'brossard',
+      pixelShiftEnabled: false,
+    });
+    expect(bulkCount).toBeGreaterThanOrEqual(1);
+    const sync5 = await buildDeviceSyncManifest(claimed.deviceToken, 'http://localhost:3050');
+    expect(sync5!.manifest.pixelShiftEnabled).toBe(false);
 
     const shotOk = await recordDeviceScreenshot(
       claimed.deviceToken,
