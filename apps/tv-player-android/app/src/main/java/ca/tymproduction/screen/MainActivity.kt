@@ -33,6 +33,7 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var playerView: RotatedTexturePlayerView
     private lateinit var pairingOverlay: LinearLayout
+    private lateinit var blackoutOverlay: View
     private lateinit var txtPairingCode: TextView
     private lateinit var txtStatus: TextView
     private lateinit var txtServerHint: TextView
@@ -45,6 +46,7 @@ class MainActivity : AppCompatActivity() {
     private var currentManifest: DeviceSyncManifest? = null
     private var activePlaylistId: String? = null
     private var currentlyPlaying: RotatedTexturePlayerView.PlayableEntry? = null
+    private var isBlackoutMode: Boolean = false
     private var loopJob: Job? = null
     private var scheduleTickJob: Job? = null
 
@@ -56,6 +58,7 @@ class MainActivity : AppCompatActivity() {
 
         playerView = findViewById(R.id.playerView)
         pairingOverlay = findViewById(R.id.pairingOverlay)
+        blackoutOverlay = findViewById(R.id.blackoutOverlay)
         txtPairingCode = findViewById(R.id.txtPairingCode)
         txtStatus = findViewById(R.id.txtStatus)
         txtServerHint = findViewById(R.id.txtServerHint)
@@ -71,6 +74,10 @@ class MainActivity : AppCompatActivity() {
 
         // Clicking overlay opens server settings (handy on touchscreens / Fire TV mouse mode)
         pairingOverlay.setOnLongClickListener {
+            showServerConfigDialog()
+            true
+        }
+        blackoutOverlay.setOnLongClickListener {
             showServerConfigDialog()
             true
         }
@@ -155,7 +162,7 @@ class MainActivity : AppCompatActivity() {
         scheduleTickJob?.cancel()
         scheduleTickJob = lifecycleScope.launch {
             while (isActive) {
-                delay(30_000L) // Evaluate offline Dayparting schedule every 30s
+                delay(15_000L) // Evaluate offline Active Hours & Dayparting schedule every 15s
                 currentManifest?.let { manifest ->
                     evaluateAndPlayActivePlaylist(manifest)
                 }
@@ -265,8 +272,12 @@ class MainActivity : AppCompatActivity() {
 
         // Send lightweight heartbeat telemetry
         val hb = HeartbeatPayload(
-            playingMediaId = currentlyPlaying?.mediaId,
-            playingTitle = currentlyPlaying?.title,
+            playingMediaId = if (isBlackoutMode) null else currentlyPlaying?.mediaId,
+            playingTitle = if (isBlackoutMode) {
+                "🌙 Ngủ màn hình đen (Ngoài giờ hoạt động)"
+            } else {
+                currentlyPlaying?.title
+            },
             manifestVersion = currentManifest?.manifestVersion,
             cacheFilesCount = cacheManager.countCachedFiles(),
             freeStorageMb = cacheManager.getFreeStorageMb(),
@@ -286,7 +297,40 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun setWindowBrightness(brightness: Float) {
+        val lp = window.attributes
+        if (lp.screenBrightness != brightness) {
+            lp.screenBrightness = brightness
+            window.attributes = lp
+        }
+    }
+
     private fun evaluateAndPlayActivePlaylist(manifest: DeviceSyncManifest) {
+        // 1. Check Active Hours / Blackout Sleep Mode first (offline-safe)
+        val awake = ScheduleResolver.isWithinActiveHours(
+            activeHours = manifest.activeHours,
+            timezone = manifest.timezone,
+        )
+        if (!awake) {
+            if (!isBlackoutMode) {
+                isBlackoutMode = true
+                activePlaylistId = null
+                currentlyPlaying = null
+                playerView.enterBlackoutSleep()
+                pairingOverlay.visibility = View.GONE
+                txtHudBadge.visibility = View.GONE
+                blackoutOverlay.visibility = View.VISIBLE
+                setWindowBrightness(0.01f)
+            }
+            return
+        }
+
+        if (isBlackoutMode) {
+            isBlackoutMode = false
+            blackoutOverlay.visibility = View.GONE
+            setWindowBrightness(WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE)
+        }
+
         val resolved = ScheduleResolver.resolveActivePlaylist(
             schedules = manifest.schedules,
             defaultPlaylistId = manifest.defaultPlaylistId,
@@ -334,6 +378,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun showTransientHud(message: String) {
         runOnUiThread {
+            if (isBlackoutMode) return@runOnUiThread
             txtHudBadge.text = message
             txtHudBadge.visibility = View.VISIBLE
             txtHudBadge.removeCallbacks(hideHudRunnable)

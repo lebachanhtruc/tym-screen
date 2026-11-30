@@ -71,6 +71,20 @@ export interface ScreenSchedule {
   enabled: boolean;
 }
 
+export interface ActiveHoursWindow {
+  /** ISO-8601 weekdays: 1=Monday .. 7=Sunday */
+  daysOfWeek: number[];
+  /** 24-hour HH:mm string, e.g. "10:25" */
+  startTime: string;
+  /** 24-hour HH:mm string, e.g. "20:05" */
+  endTime: string;
+}
+
+export interface ActiveHoursConfig {
+  enabled: boolean;
+  windows: ActiveHoursWindow[];
+}
+
 export interface Screen {
   id: string;
   orgId?: string | null;
@@ -86,6 +100,7 @@ export interface Screen {
   orientationDeg: OrientationDeg;
   muted: boolean;
   defaultPlaylistId?: string | null;
+  activeHours?: ActiveHoursConfig | null;
   manifestVersion: number;
   appVersion?: string | null;
   lastSeenAt?: string | null;
@@ -125,6 +140,7 @@ export interface DeviceSyncManifest {
   orientationDeg: OrientationDeg;
   muted: boolean;
   defaultPlaylistId: string | null;
+  activeHours?: ActiveHoursConfig | null;
   playlists: SyncManifestPlaylist[];
   schedules: {
     id: string;

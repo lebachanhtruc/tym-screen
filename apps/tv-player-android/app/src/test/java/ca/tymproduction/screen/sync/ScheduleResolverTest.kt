@@ -1,5 +1,7 @@
 package ca.tymproduction.screen.sync
 
+import ca.tymproduction.screen.model.ActiveHoursConfig
+import ca.tymproduction.screen.model.ActiveHoursWindow
 import ca.tymproduction.screen.model.SyncManifestSchedule
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -84,5 +86,28 @@ class ScheduleResolverTest {
         )
         assertEquals("default", result.reason)
         assertEquals("pl-default", result.playlistId)
+    }
+
+    @Test
+    fun evaluatesActiveHoursBlackoutScheduleForPatisserieDzung() {
+        val cfg = ActiveHoursConfig(
+            enabled = true,
+            windows = listOf(
+                ActiveHoursWindow(listOf(3, 4, 5, 6, 7), "10:25", "20:05"),
+                ActiveHoursWindow(listOf(1, 2), "12:00", "12:05"),
+            ),
+        )
+        // Wed 10:24 EDT (14:24Z) -> Blackout
+        assertFalse(ScheduleResolver.isWithinActiveHours(cfg, "America/Toronto", Instant.parse("2026-07-08T14:24:00Z")))
+        // Wed 10:25 EDT (14:25Z) -> Awake
+        assertTrue(ScheduleResolver.isWithinActiveHours(cfg, "America/Toronto", Instant.parse("2026-07-08T14:25:00Z")))
+        // Sun 20:05 EDT (2026-07-13T00:05Z) -> Blackout
+        assertFalse(ScheduleResolver.isWithinActiveHours(cfg, "America/Toronto", Instant.parse("2026-07-13T00:05:00Z")))
+        // Mon 12:03 EDT (16:03Z) -> 5-min pulse Awake
+        assertTrue(ScheduleResolver.isWithinActiveHours(cfg, "America/Toronto", Instant.parse("2026-07-13T16:03:00Z")))
+        // Mon 12:05 EDT (16:05Z) -> Blackout again
+        assertFalse(ScheduleResolver.isWithinActiveHours(cfg, "America/Toronto", Instant.parse("2026-07-13T16:05:00Z")))
+        // Disabled -> always awake
+        assertTrue(ScheduleResolver.isWithinActiveHours(cfg.copy(enabled = false), "America/Toronto", Instant.parse("2026-07-13T16:05:00Z")))
     }
 }

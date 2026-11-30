@@ -3,6 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type {
+  ActiveHoursConfig,
   DeviceSyncManifest,
   HeartbeatPayload,
   LocalStoreData,
@@ -345,11 +346,13 @@ export async function getDashboardState(): Promise<{
         orientationDeg: s.orientation_deg as OrientationDeg,
         muted: s.muted,
         defaultPlaylistId: s.default_playlist_id,
+        activeHours: (s.active_hours as ActiveHoursConfig | null) ?? null,
         manifestVersion: s.manifest_version,
         appVersion: s.app_version,
         lastSeenAt: s.last_seen_at,
         lastPlayingTitle: s.last_playing_title,
         freeStorageMb: s.free_storage_mb,
+        cacheFilesCount: s.cache_files_count ?? null,
         updatedAt: s.updated_at,
       })),
       schedules: (schedRes.data ?? []).map((sc) => ({
@@ -832,6 +835,7 @@ export async function updateScreenSettings(
     orientationDeg?: OrientationDeg;
     muted?: boolean;
     defaultPlaylistId?: string | null;
+    activeHours?: ActiveHoursConfig | null;
     forceBump?: boolean;
   }
 ): Promise<Screen> {
@@ -849,6 +853,8 @@ export async function updateScreenSettings(
         muted: patch.muted ?? cur.muted,
         default_playlist_id:
           patch.defaultPlaylistId !== undefined ? patch.defaultPlaylistId : cur.default_playlist_id,
+        active_hours:
+          patch.activeHours !== undefined ? patch.activeHours : (cur.active_hours ?? null),
         manifest_version: cur.manifest_version + 1,
         updated_at: now,
       })
@@ -866,10 +872,12 @@ export async function updateScreenSettings(
       orientationDeg: data.orientation_deg,
       muted: data.muted,
       defaultPlaylistId: data.default_playlist_id,
+      activeHours: (data.active_hours as ActiveHoursConfig | null) ?? null,
       manifestVersion: data.manifest_version,
       lastSeenAt: data.last_seen_at,
       lastPlayingTitle: data.last_playing_title,
       freeStorageMb: data.free_storage_mb,
+      cacheFilesCount: data.cache_files_count ?? null,
       updatedAt: data.updated_at,
     };
   }
@@ -882,6 +890,7 @@ export async function updateScreenSettings(
   if (patch.orientationDeg !== undefined) scr.orientationDeg = patch.orientationDeg;
   if (patch.muted !== undefined) scr.muted = patch.muted;
   if (patch.defaultPlaylistId !== undefined) scr.defaultPlaylistId = patch.defaultPlaylistId;
+  if (patch.activeHours !== undefined) scr.activeHours = patch.activeHours;
   scr.manifestVersion += 1;
   scr.updatedAt = now;
   saveLocalStore(store);
@@ -981,6 +990,7 @@ export async function buildDeviceSyncManifest(
       orientationDeg: s.orientation_deg as OrientationDeg,
       muted: s.muted,
       defaultPlaylistId: s.default_playlist_id,
+      activeHours: (s.active_hours as ActiveHoursConfig | null) ?? null,
       manifestVersion: s.manifest_version,
       updatedAt: s.updated_at,
     };
@@ -1045,6 +1055,7 @@ export async function buildDeviceSyncManifest(
     orientationDeg: screen.orientationDeg,
     muted: screen.muted,
     defaultPlaylistId: screen.defaultPlaylistId ?? null,
+    activeHours: screen.activeHours ?? null,
     playlists,
     schedules: screenSchedules.map((sc) => ({
       id: sc.id,
@@ -1085,6 +1096,7 @@ export async function recordDeviceHeartbeat(
         last_seen_at: now,
         last_playing_title: payload.playingTitle ?? null,
         free_storage_mb: payload.freeStorageMb ?? null,
+        cache_files_count: payload.cacheFilesCount ?? null,
         app_version: payload.appVersion ?? null,
       })
       .eq('id', scr.id);

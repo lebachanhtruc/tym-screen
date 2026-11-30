@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { updateScreenSettings } from '@/lib/store';
-import type { OrientationDeg } from '@/lib/types';
+import type { ActiveHoursConfig, OrientationDeg } from '@/lib/types';
 
 export async function PATCH(
   req: Request,
@@ -14,6 +14,7 @@ export async function PATCH(
       orientationDeg?: number;
       muted?: boolean;
       defaultPlaylistId?: string | null;
+      activeHours?: ActiveHoursConfig | null;
       forceBump?: boolean;
     };
 
@@ -28,12 +29,28 @@ export async function PATCH(
       orientationDeg = Number(body.orientationDeg) as OrientationDeg;
     }
 
+    if (body.activeHours !== undefined && body.activeHours !== null) {
+      const timeRe = /^([01]\d|2[0-3]):[0-5]\d$/;
+      if (!Array.isArray(body.activeHours.windows)) {
+        return NextResponse.json({ error: 'activeHours.windows phải là danh sách khung giờ.' }, { status: 400 });
+      }
+      for (const w of body.activeHours.windows) {
+        if (!timeRe.test(w.startTime) || !timeRe.test(w.endTime)) {
+          return NextResponse.json(
+            { error: 'Giờ bật/ngủ phải đúng định dạng HH:mm (ví dụ 10:25).' },
+            { status: 400 }
+          );
+        }
+      }
+    }
+
     const screen = await updateScreenSettings(id, {
       name: body.name,
       venueId: body.venueId,
       orientationDeg,
       muted: body.muted,
       defaultPlaylistId: body.defaultPlaylistId,
+      activeHours: body.activeHours,
       forceBump: body.forceBump,
     });
     return NextResponse.json({ screen });

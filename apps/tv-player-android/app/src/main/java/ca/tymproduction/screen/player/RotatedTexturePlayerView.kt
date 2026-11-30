@@ -248,6 +248,18 @@ class RotatedTexturePlayerView @JvmOverloads constructor(
         exoPlayer?.pause()
     }
 
+    /**
+     * Stops hardware video decoding completely during Blackout Sleep Mode to minimize panel & SoC load.
+     */
+    fun enterBlackoutSleep() {
+        mainHandler.removeCallbacks(imageAdvanceRunnable)
+        exoPlayer?.stop()
+        exoPlayer?.clearMediaItems()
+        playlist = emptyList()
+        textureView.visibility = GONE
+        imageView.visibility = GONE
+    }
+
     fun resumePlayback() {
         if (playlist.isNotEmpty()) {
             val current = playlist[currentIndex % playlist.size]

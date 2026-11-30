@@ -1,5 +1,6 @@
 package ca.tymproduction.screen.sync
 
+import ca.tymproduction.screen.model.ActiveHoursConfig
 import ca.tymproduction.screen.model.SyncManifestSchedule
 import java.time.Instant
 import java.time.ZoneId
@@ -93,5 +94,40 @@ object ScheduleResolver {
             matchedScheduleName = null,
             reason = "none",
         )
+    }
+
+    /**
+     * Evaluates whether the screen should be awake & playing or in pure-black Blackout Sleep Mode.
+     */
+    fun isWithinActiveHours(
+        activeHours: ActiveHoursConfig?,
+        timezone: String,
+        now: Instant = Instant.now(),
+    ): Boolean {
+        if (activeHours == null || !activeHours.enabled || activeHours.windows.isEmpty()) {
+            return true
+        }
+        val zone = runCatching { ZoneId.of(timezone.ifBlank { "America/Toronto" }) }
+            .getOrElse { ZoneId.of("America/Toronto") }
+        val local = now.atZone(zone)
+        val isoDay = local.dayOfWeek.value
+        val currentMinutes = local.hour * 60 + local.minute
+
+        return activeHours.windows.any { w ->
+            isScheduleActiveAt(
+                rule = SyncManifestSchedule(
+                    id = "active",
+                    name = "Active Hours",
+                    playlistId = "",
+                    daysOfWeek = w.daysOfWeek,
+                    startTime = w.startTime,
+                    endTime = w.endTime,
+                    priority = 0,
+                    enabled = true,
+                ),
+                isoDayOfWeek = isoDay,
+                currentMinutes = currentMinutes,
+            )
+        }
     }
 }

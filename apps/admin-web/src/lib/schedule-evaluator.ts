@@ -13,6 +13,8 @@
  * - If no schedule matches, falls back to `defaultPlaylistId`.
  */
 
+import type { ActiveHoursConfig } from './types';
+
 export interface ScheduleRule {
   id: string;
   name: string;
@@ -143,4 +145,38 @@ export function resolveActivePlaylist(params: {
     localDayOfWeek: dayOfWeek,
     localMinutes: minutes,
   };
+}
+
+/**
+ * Evaluates whether the TV screen should be awake & playing right now,
+ * or in Blackout Sleep Mode (#000000 + ExoPlayer paused to protect the panel).
+ *
+ * Returns true (awake) when activeHours is absent/disabled or when any window matches now.
+ */
+export function isWithinActiveHours(params: {
+  activeHours?: ActiveHoursConfig | null;
+  timezone: string;
+  now?: Date;
+}): boolean {
+  const { activeHours, timezone, now = new Date() } = params;
+  if (!activeHours || !activeHours.enabled || activeHours.windows.length === 0) {
+    return true;
+  }
+  const { dayOfWeek, minutes } = getLocalDayAndMinutes(now, timezone);
+  return activeHours.windows.some((w, idx) =>
+    isScheduleActiveAt(
+      {
+        id: `active-${idx}`,
+        name: 'Active Hours',
+        playlistId: '',
+        daysOfWeek: w.daysOfWeek,
+        startTime: w.startTime,
+        endTime: w.endTime,
+        priority: 0,
+        enabled: true,
+      },
+      dayOfWeek,
+      minutes
+    )
+  );
 }

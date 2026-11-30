@@ -93,6 +93,14 @@
             android:textSize="12sp" />
     </LinearLayout>
 
+    <!-- Pure Blackout Sleep Overlay (#000000, stops video decoder outside active hours) -->
+    <View
+        android:id="@+id/blackoutOverlay"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#000000"
+        android:visibility="gone" />
+
     <!-- Subtle transient status pill (top-left, auto-hides during normal playback) -->
     <TextView
         android:id="@+id/txtHudBadge"

@@ -27,8 +27,10 @@ import {
   Sparkles,
   ExternalLink,
   X,
+  Moon,
 } from 'lucide-react';
 import type {
+  ActiveHoursConfig,
   MediaAsset,
   OrientationDeg,
   Playlist,
@@ -36,9 +38,10 @@ import type {
   ScreenSchedule,
   Venue,
 } from '@/lib/types';
-import { resolveActivePlaylist } from '@/lib/schedule-evaluator';
+import { isWithinActiveHours, resolveActivePlaylist } from '@/lib/schedule-evaluator';
 import { PairingModal } from './PairingModal';
 import { MediaUploadPanel } from './MediaUploadPanel';
+import { ActiveHoursModal } from './ActiveHoursModal';
 
 type TabKey = 'screens' | 'media' | 'playlists' | 'schedules' | 'venues';
 
@@ -92,6 +95,7 @@ export function StudioDashboard({ onLogout }: { onLogout: () => Promise<void> })
   const [toast, setToast] = useState<string | null>(null);
   const [showPairingModal, setShowPairingModal] = useState(false);
   const [previewAsset, setPreviewAsset] = useState<MediaAsset | null>(null);
+  const [activeHoursScreen, setActiveHoursScreen] = useState<Screen | null>(null);
 
   // Playlist editor state
   const [selectedPlaylistId, setSelectedPlaylistId] = useState<string>('');
@@ -195,6 +199,7 @@ export function StudioDashboard({ onLogout }: { onLogout: () => Promise<void> })
       orientationDeg?: OrientationDeg;
       muted?: boolean;
       defaultPlaylistId?: string | null;
+      activeHours?: ActiveHoursConfig | null;
       forceBump?: boolean;
     },
     successLabel: string
@@ -540,6 +545,10 @@ export function StudioDashboard({ onLogout }: { onLogout: () => Promise<void> })
                   const activePlName =
                     state.playlists.find((p) => p.id === activeResolved.playlistId)?.name ??
                     'Chưa gán Playlist';
+                  const awakeNow = isWithinActiveHours({
+                    activeHours: screen.activeHours,
+                    timezone: venue?.timezone ?? 'America/Toronto',
+                  });
 
                   return (
                     <article
@@ -563,6 +572,18 @@ export function StudioDashboard({ onLogout }: { onLogout: () => Promise<void> })
                             <span className="rounded-md bg-white/5 px-2 py-0.5 font-mono text-[11px] text-zinc-400">
                               v{screen.manifestVersion}
                             </span>
+                            {screen.activeHours?.enabled && (
+                              <span
+                                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                                  awakeNow
+                                    ? 'bg-[#D4A853]/15 text-[#F5DFAC] border border-[#D4A853]/30'
+                                    : 'bg-indigo-500/20 text-indigo-300 border border-indigo-400/35'
+                                }`}
+                              >
+                                <Moon className="h-3 w-3" />
+                                {awakeNow ? 'Giờ sáng' : 'Ngủ đen'}
+                              </span>
+                            )}
                             <span className="text-[11px] text-zinc-500">
                               {formatRelativeTime(screen.lastSeenAt)}
                             </span>
@@ -697,6 +718,19 @@ export function StudioDashboard({ onLogout }: { onLogout: () => Promise<void> })
                                 <Volume2 className="h-3.5 w-3.5" /> Có tiếng
                               </>
                             )}
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => setActiveHoursScreen(screen)}
+                            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                              screen.activeHours?.enabled
+                                ? 'border-indigo-400/40 bg-indigo-500/15 text-indigo-200 hover:bg-indigo-500/25'
+                                : 'border-white/12 bg-[#090B0F] text-zinc-300 hover:border-indigo-400/40'
+                            }`}
+                          >
+                            <Moon className="h-3.5 w-3.5" />
+                            {screen.activeHours?.enabled ? 'Ngủ đen: BẬT' : 'Giờ ngủ đen'}
                           </button>
 
                           <button
@@ -1300,6 +1334,27 @@ export function StudioDashboard({ onLogout }: { onLogout: () => Promise<void> })
           onSuccess={async () => {
             await fetchState();
             showToast('Ghép TV mới thành công! TV sẽ tự tải video về bộ nhớ offline.');
+          }}
+        />
+      )}
+
+      {/* Active Hours / Blackout Sleep Modal */}
+      {activeHoursScreen && (
+        <ActiveHoursModal
+          screen={activeHoursScreen}
+          timezone={
+            state.venues.find((v) => v.id === activeHoursScreen.venueId)?.timezone ??
+            'America/Toronto'
+          }
+          onClose={() => setActiveHoursScreen(null)}
+          onSave={async (cfg) => {
+            await patchScreen(
+              activeHoursScreen.id,
+              { activeHours: cfg },
+              cfg.enabled
+                ? `Đã bật lịch Ngủ Đen màn hình cho ${activeHoursScreen.name} (đang đồng bộ TV!)`
+                : `Đã tắt lịch Ngủ Đen — ${activeHoursScreen.name} chạy 24/7`
+            );
           }}
         />
       )}

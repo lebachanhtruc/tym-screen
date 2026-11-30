@@ -61,6 +61,19 @@ data class SyncManifestSchedule(
 )
 
 @Serializable
+data class ActiveHoursWindow(
+    val daysOfWeek: List<Int>, // ISO-8601: 1=Monday .. 7=Sunday
+    val startTime: String,     // "HH:mm"
+    val endTime: String,       // "HH:mm"
+)
+
+@Serializable
+data class ActiveHoursConfig(
+    val enabled: Boolean = false,
+    val windows: List<ActiveHoursWindow> = emptyList(),
+)
+
+@Serializable
 data class DeviceSyncManifest(
     val screenId: String,
     val screenName: String,
@@ -70,6 +83,7 @@ data class DeviceSyncManifest(
     val orientationDeg: Int = 0,
     val muted: Boolean = false,
     val defaultPlaylistId: String? = null,
+    val activeHours: ActiveHoursConfig? = null,
     val playlists: List<SyncManifestPlaylist> = emptyList(),
     val schedules: List<SyncManifestSchedule> = emptyList(),
     val media: List<SyncManifestMedia> = emptyList(),

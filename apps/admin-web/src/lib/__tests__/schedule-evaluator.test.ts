@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   isScheduleActiveAt,
+  isWithinActiveHours,
   parseTimeToMinutes,
   resolveActivePlaylist,
   type ScheduleRule,
@@ -102,5 +103,69 @@ describe('schedule-evaluator (Dayparting Engine)', () => {
     expect(isScheduleActiveAt(overnightRule, 1, parseTimeToMinutes('01:30'))).toBe(false);
     // Friday 22:30 EDT
     expect(isScheduleActiveAt(overnightRule, 5, parseTimeToMinutes('22:30'))).toBe(true);
+  });
+
+  it('evaluates Pâtisserie Dzung Active Hours blackout schedule accurately', () => {
+    const activeHours = {
+      enabled: true,
+      windows: [
+        { daysOfWeek: [3, 4, 5, 6, 7], startTime: '10:25', endTime: '20:05' },
+        { daysOfWeek: [1, 2], startTime: '12:00', endTime: '12:05' },
+      ],
+    };
+
+    // Wed 2026-07-08 10:24 EDT (14:24Z) -> Blackout
+    expect(
+      isWithinActiveHours({
+        activeHours,
+        timezone: 'America/Toronto',
+        now: new Date('2026-07-08T14:24:00Z'),
+      })
+    ).toBe(false);
+
+    // Wed 2026-07-08 10:25 EDT (14:25Z) -> Awake!
+    expect(
+      isWithinActiveHours({
+        activeHours,
+        timezone: 'America/Toronto',
+        now: new Date('2026-07-08T14:25:00Z'),
+      })
+    ).toBe(true);
+
+    // Sun 2026-07-12 20:05 EDT (2026-07-13T00:05:00Z) -> Blackout!
+    expect(
+      isWithinActiveHours({
+        activeHours,
+        timezone: 'America/Toronto',
+        now: new Date('2026-07-13T00:05:00Z'),
+      })
+    ).toBe(false);
+
+    // Mon 2026-07-13 12:02 EDT (16:02Z) -> 5-minute pulse Awake!
+    expect(
+      isWithinActiveHours({
+        activeHours,
+        timezone: 'America/Toronto',
+        now: new Date('2026-07-13T16:02:00Z'),
+      })
+    ).toBe(true);
+
+    // Mon 2026-07-13 12:05 EDT (16:05Z) -> Back to Blackout!
+    expect(
+      isWithinActiveHours({
+        activeHours,
+        timezone: 'America/Toronto',
+        now: new Date('2026-07-13T16:05:00Z'),
+      })
+    ).toBe(false);
+
+    // Disabled activeHours -> always awake 24/7
+    expect(
+      isWithinActiveHours({
+        activeHours: { ...activeHours, enabled: false },
+        timezone: 'America/Toronto',
+        now: new Date('2026-07-13T16:05:00Z'),
+      })
+    ).toBe(true);
   });
 });
