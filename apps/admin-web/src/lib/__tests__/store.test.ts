@@ -3,23 +3,28 @@ import os from 'os';
 import path from 'path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
+  authenticateStudioUser,
   buildDeviceSyncManifest,
   bulkUpdateScreensByTag,
   claimScreenByCode,
   createPlaylist,
   createScreenSchedule,
+  createStudioUser,
   createVenue,
   deletePlaylist,
   deleteScreen,
+  deleteStudioUser,
   deleteVenue,
   evaluateOfflineAlerts,
   getDashboardState,
+  getProofOfPlayReport,
   normalizePairingCode,
   pollDeviceClaimStatus,
   recordDeviceHeartbeat,
   recordDeviceScreenshot,
   registerPendingDevice,
   updateAlertSettings,
+  updateCustomDomain,
   updatePlaylistItems,
   updateScreenSettings,
   updateVenue,
@@ -136,12 +141,12 @@ describe('TYM Screen Store — End-to-End Pairing, Sync Manifest & Heartbeat', (
       freeStorageMb: 4120,
       isOfflineCacheReady: true,
       appVersion: '1.2.0',
-      otaReadyVersion: '1.3.0',
+      otaReadyVersion: '1.7.0',
     });
     expect(hbOk).toBe(true);
 
     // 8. Admin triggers remote 1-click OTA prompt -> manifest includes appUpdate + promptRequestedAt
-    expect(sync2!.manifest.appUpdate?.versionName).toBe('1.3.0');
+    expect(sync2!.manifest.appUpdate?.versionName).toBe('1.7.0');
     expect(sync2!.manifest.appUpdate?.promptRequestedAt).toBeNull();
     await updateScreenSettings(claimed.screen.id, { triggerOtaPrompt: true });
     const sync3 = await buildDeviceSyncManifest(claimed.deviceToken, 'http://localhost:3050');
@@ -152,18 +157,18 @@ describe('TYM Screen Store — End-to-End Pairing, Sync Manifest & Heartbeat', (
     const updatedScreen = afterState.screens.find((s) => s.id === claimed.screen.id);
     expect(updatedScreen?.lastPlayingTitle).toBe('Lẩu Thái Tom-Yum 20s');
     expect(updatedScreen?.freeStorageMb).toBe(4120);
-    expect(updatedScreen?.otaReadyVersion).toBe('1.3.0');
+    expect(updatedScreen?.otaReadyVersion).toBe('1.7.0');
     expect(updatedScreen?.otaPromptAt).toBeTruthy();
 
-    // 9. Once TV reports v1.3.0 in heartbeat, otaReadyVersion clears automatically
+    // 9. Once TV reports v1.7.0 in heartbeat, otaReadyVersion clears automatically
     await recordDeviceHeartbeat(claimed.deviceToken, {
       playingTitle: 'Lẩu Thái Tom-Yum 20s',
-      appVersion: '1.3.0',
-      otaReadyVersion: '1.3.0',
+      appVersion: '1.7.0',
+      otaReadyVersion: '1.7.0',
     });
     const finalState = await getDashboardState();
     const upgradedScreen = finalState.screens.find((s) => s.id === claimed.screen.id);
-    expect(upgradedScreen?.appVersion).toBe('1.3.0');
+    expect(upgradedScreen?.appVersion).toBe('1.7.0');
     expect(upgradedScreen?.otaReadyVersion).toBeNull();
 
     // 10. Sprint 1 + Sprint 3: scaleMode, volumePct, screenshot, tags, pixelShift, restart & bulk push
@@ -205,6 +210,26 @@ describe('TYM Screen Store — End-to-End Pairing, Sync Manifest & Heartbeat', (
     const futureCheck = new Date(Date.now() + 25 * 60 * 1000);
     const alerts = await evaluateOfflineAlerts(futureCheck);
     expect(alerts.some((a) => a.screenId === claimed.screen.id)).toBe(true);
+
+    // Sprint 4: Client Portal user RBAC + Proof of Play report + Custom Domain
+    const owner = await createStudioUser({
+      email: 'owner@phosaigon.ca',
+      displayName: 'Chủ quán Phở Sài Gòn',
+      password: 'securePassword123',
+      role: 'venue_owner',
+      venueId: venue.id,
+    });
+    const loginOk = await authenticateStudioUser('owner@phosaigon.ca', 'securePassword123');
+    expect(loginOk?.role).toBe('venue_owner');
+    expect(loginOk?.venueId).toBe(venue.id);
+    expect(await authenticateStudioUser('owner@phosaigon.ca', 'wrong')).toBeNull();
+
+    const pop = await getProofOfPlayReport({ days: 30, venueId: venue.id });
+    expect(pop.screens.length).toBeGreaterThanOrEqual(1);
+    expect(pop.clips.some((c) => c.title.includes('Lẩu Thái'))).toBe(true);
+
+    expect(await updateCustomDomain('https://screen.tymproduction.ca/')).toBe('screen.tymproduction.ca');
+    expect(await deleteStudioUser(owner.id)).toBe(true);
 
     // Venue edit + deletion guard while screen still attached -> delete screen -> delete playlist -> delete venue
     const renamedVenue = await updateVenue(venue.id, { name: 'Phở Sài Gòn — Downtown' });

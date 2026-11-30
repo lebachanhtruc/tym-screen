@@ -41,6 +41,7 @@ import {
   Tag,
   RotateCcw,
   Layers,
+  BarChart3,
 } from 'lucide-react';
 import type {
   ActiveHoursConfig,
@@ -54,6 +55,8 @@ import type {
   ScaleMode,
   Screen,
   ScreenSchedule,
+  StudioSession,
+  StudioUser,
   Venue,
 } from '@/lib/types';
 import {
@@ -67,8 +70,9 @@ import { MediaUploadPanel } from './MediaUploadPanel';
 import { ActiveHoursModal } from './ActiveHoursModal';
 import { AlertSettingsModal } from './AlertSettingsModal';
 import { MarketingOverlayModal } from './MarketingOverlayModal';
+import { AnalyticsAndAgencyTab } from './AnalyticsAndAgencyTab';
 
-type TabKey = 'screens' | 'media' | 'playlists' | 'schedules' | 'venues';
+type TabKey = 'screens' | 'media' | 'playlists' | 'schedules' | 'venues' | 'analytics';
 
 interface DashboardStateResponse {
   mode: 'supabase' | 'local';
@@ -76,6 +80,9 @@ interface DashboardStateResponse {
   latestAppRelease?: AppReleaseConfig;
   alertSettings?: AlertSettings;
   offlineAlerts?: OfflineAlertItem[];
+  customDomain?: string | null;
+  session?: StudioSession | null;
+  studioUsers?: StudioUser[];
   serverTimeIso: string;
   venues: Venue[];
   mediaAssets: MediaAsset[];
@@ -536,13 +543,21 @@ export function StudioDashboard({ onLogout }: { onLogout: () => Promise<void> })
   }
 
   const onlineCount = state.screens.filter((s) => isScreenOnline(s.lastSeenAt)).length;
+  const isAdmin = state.session?.role !== 'venue_owner';
 
   const navItems: { key: TabKey; label: string; icon: React.ReactNode; badge?: number }[] = [
     { key: 'screens', label: 'Màn Hình TV', icon: <Tv className="h-4 w-4" />, badge: state.screens.length },
     { key: 'media', label: 'Thư Viện Media', icon: <Film className="h-4 w-4" />, badge: state.mediaAssets.length },
     { key: 'playlists', label: 'Playlist', icon: <ListVideo className="h-4 w-4" />, badge: state.playlists.length },
     { key: 'schedules', label: 'Lịch Khung Giờ', icon: <CalendarClock className="h-4 w-4" />, badge: state.schedules.length },
-    { key: 'venues', label: 'Quán / Khách Hàng', icon: <Store className="h-4 w-4" />, badge: state.venues.length },
+    ...(isAdmin
+      ? [{ key: 'venues' as TabKey, label: 'Quán / Khách Hàng', icon: <Store className="h-4 w-4" />, badge: state.venues.length }]
+      : []),
+    {
+      key: 'analytics',
+      label: isAdmin ? 'Báo Cáo & Agency' : 'Báo Cáo Phát',
+      icon: <BarChart3 className="h-4 w-4" />,
+    },
   ];
 
   return (
@@ -573,52 +588,60 @@ export function StudioDashboard({ onLogout }: { onLogout: () => Promise<void> })
                 </span>
               </div>
               <p className="text-[11px] text-zinc-400">
-                Điều khiển TV quảng cáo Offline-First · TYM Production White-Label
+                {isAdmin
+                  ? 'Điều khiển TV quảng cáo Offline-First · TYM Production White-Label'
+                  : `Cổng Chủ Quán · ${state.session?.displayName ?? ''} (${state.venues[0]?.name ?? 'Quán của bạn'})`}
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2.5">
-            <select
-              value={selectedVenueFilter}
-              onChange={(e) => setSelectedVenueFilter(e.target.value)}
-              aria-label="Lọc theo quán"
-              className="rounded-xl border border-white/12 bg-[#11151C] px-3 py-2 text-xs font-medium text-zinc-200 outline-none focus:border-[#D4A853]"
-            >
-              <option value="all">Tất cả quán ({state.venues.length})</option>
-              {state.venues.map((v) => (
-                <option key={v.id} value={v.id}>
-                  {v.name}
-                </option>
-              ))}
-            </select>
+            {isAdmin && (
+              <select
+                value={selectedVenueFilter}
+                onChange={(e) => setSelectedVenueFilter(e.target.value)}
+                aria-label="Lọc theo quán"
+                className="rounded-xl border border-white/12 bg-[#11151C] px-3 py-2 text-xs font-medium text-zinc-200 outline-none focus:border-[#D4A853]"
+              >
+                <option value="all">Tất cả quán ({state.venues.length})</option>
+                {state.venues.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.name}
+                  </option>
+                ))}
+              </select>
+            )}
 
-            <button
-              type="button"
-              onClick={() => setShowPairingModal(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#D4A853] to-[#B98B35] px-3.5 py-2 text-xs font-bold text-black shadow-lg shadow-[#D4A853]/15 transition hover:brightness-110"
-            >
-              <Plus className="h-4 w-4" />
-              Ghép TV Mới
-            </button>
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={() => setShowPairingModal(true)}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#D4A853] to-[#B98B35] px-3.5 py-2 text-xs font-bold text-black shadow-lg shadow-[#D4A853]/15 transition hover:brightness-110"
+              >
+                <Plus className="h-4 w-4" />
+                Ghép TV Mới
+              </button>
+            )}
 
-            <button
-              type="button"
-              onClick={() => setShowAlertModal(true)}
-              title="Cài đặt cảnh báo TV rớt mạng"
-              className={`relative rounded-xl border p-2 transition ${
-                (state.offlineAlerts?.length ?? 0) > 0
-                  ? 'border-red-500/45 bg-red-500/15 text-red-300 hover:bg-red-500/25'
-                  : 'border-white/10 bg-[#11151C] text-zinc-400 hover:border-[#D4A853]/40 hover:text-[#F5DFAC]'
-              }`}
-            >
-              <Bell className="h-4 w-4" />
-              {(state.offlineAlerts?.length ?? 0) > 0 && (
-                <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[9px] font-bold text-white">
-                  {state.offlineAlerts!.length}
-                </span>
-              )}
-            </button>
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={() => setShowAlertModal(true)}
+                title="Cài đặt cảnh báo TV rớt mạng"
+                className={`relative rounded-xl border p-2 transition ${
+                  (state.offlineAlerts?.length ?? 0) > 0
+                    ? 'border-red-500/45 bg-red-500/15 text-red-300 hover:bg-red-500/25'
+                    : 'border-white/10 bg-[#11151C] text-zinc-400 hover:border-[#D4A853]/40 hover:text-[#F5DFAC]'
+                }`}
+              >
+                <Bell className="h-4 w-4" />
+                {(state.offlineAlerts?.length ?? 0) > 0 && (
+                  <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[9px] font-bold text-white">
+                    {state.offlineAlerts!.length}
+                  </span>
+                )}
+              </button>
+            )}
 
             <button
               type="button"
@@ -2005,6 +2028,18 @@ export function StudioDashboard({ onLogout }: { onLogout: () => Promise<void> })
               </button>
             </form>
           </section>
+        )}
+        {/* ===================== TAB 6: PROOF OF PLAY & AGENCY PORTAL ===================== */}
+        {tab === 'analytics' && (
+          <AnalyticsAndAgencyTab
+            isAdmin={isAdmin}
+            venues={state.venues}
+            selectedVenueFilter={selectedVenueFilter}
+            studioUsers={state.studioUsers ?? []}
+            initialCustomDomain={state.customDomain ?? null}
+            onRefreshState={fetchState}
+            onToast={showToast}
+          />
         )}
       </main>
 

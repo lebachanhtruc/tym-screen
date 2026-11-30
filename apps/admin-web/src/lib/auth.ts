@@ -1,5 +1,6 @@
 import { cookies } from 'next/headers';
 import crypto from 'crypto';
+import type { StudioSession } from './types';
 
 const SESSION_COOKIE = 'tym_screen_session';
 
@@ -14,20 +15,97 @@ export function computeSessionToken(): string {
     .digest('hex');
 }
 
-export async function isAdminAuthenticated(): Promise<boolean> {
-  // In local pilot mode without custom passcode lock, allow seamless access once logged in
-  const jar = await cookies();
-  const val = jar.get(SESSION_COOKIE)?.value;
-  return val === computeSessionToken();
+export function hashPassword(plain: string): string {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(plain, salt, 64).toString('hex');
+  return `scrypt:${salt}:${derived}`;
 }
 
-export async function setAdminSessionCookie(): Promise<void> {
+export function verifyPassword(plain: string, storedHash: string): boolean {
+  const parts = storedHash.split(':');
+  if (parts.length !== 3 || parts[0] !== 'scrypt') return false;
+  const [, salt, hex] = parts;
+  const derived = crypto.scryptSync(plain, salt, 64);
+  const expected = Buffer.from(hex, 'hex');
+  if (derived.length !== expected.length) return false;
+  return crypto.timingSafeEqual(derived, expected);
+}
+
+export function signSessionToken(session: StudioSession): string {
+  const payload = Buffer.from(JSON.stringify(session), 'utf8').toString('base64url');
+  const sig = crypto
+    .createHmac('sha256', getSecret())
+    .update(`v2.${payload}`)
+    .digest('hex');
+  return `v2.${payload}.${sig}`;
+}
+
+export function parseSignedSessionToken(token: string | undefined | null): StudioSession | null {
+  if (!token) return null;
+
+  // Backward compatibility: existing legacy master passcode cookie remains valid as TYM Admin
+  if (token === computeSessionToken()) {
+    return {
+      role: 'admin',
+      userId: 'agency-master',
+      email: 'admin@tymproduction.ca',
+      displayName: 'TYM Production Admin',
+      venueId: null,
+    };
+  }
+
+  if (!token.startsWith('v2.')) return null;
+  const parts = token.split('.');
+  if (parts.length !== 3) return null;
+  const [, payload, sig] = parts;
+  const expectedSig = crypto
+    .createHmac('sha256', getSecret())
+    .update(`v2.${payload}`)
+    .digest('hex');
+
+  const sigBuf = Buffer.from(sig, 'utf8');
+  const expBuf = Buffer.from(expectedSig, 'utf8');
+  if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+    return null;
+  }
+
+  try {
+    const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as StudioSession;
+    if (parsed.role !== 'admin' && parsed.role !== 'venue_owner') return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export async function getStudioSession(): Promise<StudioSession | null> {
   const jar = await cookies();
-  jar.set(SESSION_COOKIE, computeSessionToken(), {
+  const val = jar.get(SESSION_COOKIE)?.value;
+  return parseSignedSessionToken(val);
+}
+
+export async function isAdminAuthenticated(): Promise<boolean> {
+  const session = await getStudioSession();
+  return Boolean(session);
+}
+
+export async function setStudioSessionCookie(session: StudioSession): Promise<void> {
+  const jar = await cookies();
+  jar.set(SESSION_COOKIE, signSessionToken(session), {
     httpOnly: true,
     sameSite: 'lax',
     path: '/',
     maxAge: 60 * 60 * 24 * 14, // 14 days
+  });
+}
+
+export async function setAdminSessionCookie(): Promise<void> {
+  await setStudioSessionCookie({
+    role: 'admin',
+    userId: 'agency-master',
+    email: 'admin@tymproduction.ca',
+    displayName: 'TYM Production Admin',
+    venueId: null,
   });
 }
 

@@ -15,14 +15,21 @@ import type {
   OverlayConfig,
   Playlist,
   PlaylistItem,
+  ProofOfPlayClipSummary,
+  ProofOfPlayReport,
+  ProofOfPlayScreenSummary,
   ScaleMode,
   Screen,
   ScreenSchedule,
+  StudioSession,
+  StudioUser,
+  StudioUserRole,
   Venue,
 } from './types';
 import { getLocalMediaDir, resolveSafeLocalMediaPath } from './r2';
 import { compareSemver, getLatestAppRelease } from './app-release';
 import { isWithinActiveHours } from './schedule-evaluator';
+import { hashPassword, verifyPassword } from './auth';
 
 const DEFAULT_ORG_ID = '11111111-1111-4111-8111-111111111111';
 const DEFAULT_VENUE_ID = '22222222-2222-4222-8222-222222222222';
@@ -1283,6 +1290,15 @@ export async function recordDeviceHeartbeat(
   if (payload.otaReadyVersion !== undefined || caughtUp) {
     scr.otaReadyVersion = normalizedOtaReady;
   }
+  store.heartbeats = store.heartbeats ?? [];
+  store.heartbeats.push({
+    screenId: scr.id,
+    playingTitle: payload.playingTitle ?? null,
+    createdAt: now,
+  });
+  if (store.heartbeats.length > 5000) {
+    store.heartbeats = store.heartbeats.slice(-5000);
+  }
   saveLocalStore(store);
   return true;
 }
@@ -1671,4 +1687,303 @@ export async function bulkUpdateScreensByTag(params: {
     });
   }
   return targets.length;
+}
+
+// ============================================================================
+// SPRINT 4: MULTI-USER CLIENT PORTAL RBAC, PROOF OF PLAY & CUSTOM DOMAIN
+// ============================================================================
+export async function listStudioUsers(): Promise<StudioUser[]> {
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { data, error } = await sb
+      .from('studio_users')
+      .select('id, org_id, venue_id, email, display_name, role, active, created_at')
+      .order('created_at', { ascending: false });
+    if (error) throw error;
+    return (data ?? []).map((u) => ({
+      id: u.id,
+      orgId: u.org_id,
+      venueId: u.venue_id,
+      email: u.email,
+      displayName: u.display_name,
+      role: u.role as StudioUserRole,
+      active: u.active,
+      createdAt: u.created_at,
+    }));
+  }
+
+  const store = readLocalStore();
+  return (store.studioUsers ?? []).map((u) => ({
+    id: u.id,
+    orgId: u.orgId,
+    venueId: u.venueId ?? null,
+    email: u.email,
+    displayName: u.displayName,
+    role: u.role,
+    active: u.active,
+    createdAt: u.createdAt,
+  }));
+}
+
+export async function createStudioUser(input: {
+  email: string;
+  displayName: string;
+  password: string;
+  role: StudioUserRole;
+  venueId?: string | null;
+}): Promise<StudioUser> {
+  const email = input.email.trim().toLowerCase();
+  const displayName = input.displayName.trim();
+  if (!email.includes('@')) throw new Error('Email không hợp lệ.');
+  if (!displayName) throw new Error('Tên người dùng không được để trống.');
+  if (input.password.length < 6) throw new Error('Mật khẩu phải có ít nhất 6 ký tự.');
+  if (input.role === 'venue_owner' && !input.venueId) {
+    throw new Error('Tài khoản Chủ quán phải được gắn với một Quán cụ thể.');
+  }
+
+  const passwordHash = hashPassword(input.password);
+  const now = new Date().toISOString();
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { data, error } = await sb
+      .from('studio_users')
+      .insert({
+        org_id: DEFAULT_ORG_ID,
+        venue_id: input.role === 'venue_owner' ? input.venueId : null,
+        email,
+        display_name: displayName,
+        role: input.role,
+        password_hash: passwordHash,
+        active: true,
+      })
+      .select('id, org_id, venue_id, email, display_name, role, active, created_at')
+      .single();
+    if (error) throw new Error(error.message.includes('unique') ? 'Email này đã tồn tại.' : error.message);
+    return {
+      id: data.id,
+      orgId: data.org_id,
+      venueId: data.venue_id,
+      email: data.email,
+      displayName: data.display_name,
+      role: data.role as StudioUserRole,
+      active: data.active,
+      createdAt: data.created_at,
+    };
+  }
+
+  const store = readLocalStore();
+  store.studioUsers = store.studioUsers ?? [];
+  if (store.studioUsers.some((u) => u.email.toLowerCase() === email)) {
+    throw new Error('Email này đã tồn tại.');
+  }
+  const user: StudioUser & { passwordHash: string } = {
+    id: crypto.randomUUID(),
+    orgId: DEFAULT_ORG_ID,
+    venueId: input.role === 'venue_owner' ? (input.venueId ?? null) : null,
+    email,
+    displayName,
+    role: input.role,
+    active: true,
+    passwordHash,
+    createdAt: now,
+  };
+  store.studioUsers.unshift(user);
+  saveLocalStore(store);
+  return {
+    id: user.id,
+    orgId: user.orgId,
+    venueId: user.venueId,
+    email: user.email,
+    displayName: user.displayName,
+    role: user.role,
+    active: user.active,
+    createdAt: user.createdAt,
+  };
+}
+
+export async function authenticateStudioUser(
+  emailInput: string,
+  password: string
+): Promise<StudioSession | null> {
+  const email = emailInput.trim().toLowerCase();
+  if (!email || !password) return null;
+
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { data } = await sb
+      .from('studio_users')
+      .select('*')
+      .eq('email', email)
+      .eq('active', true)
+      .maybeSingle();
+    if (!data || !verifyPassword(password, data.password_hash)) return null;
+    return {
+      role: data.role as StudioUserRole,
+      userId: data.id,
+      email: data.email,
+      displayName: data.display_name,
+      venueId: data.venue_id ?? null,
+    };
+  }
+
+  const store = readLocalStore();
+  const u = (store.studioUsers ?? []).find(
+    (x) => x.email.toLowerCase() === email && x.active
+  );
+  if (!u || !verifyPassword(password, u.passwordHash)) return null;
+  return {
+    role: u.role,
+    userId: u.id,
+    email: u.email,
+    displayName: u.displayName,
+    venueId: u.venueId ?? null,
+  };
+}
+
+export async function deleteStudioUser(userId: string): Promise<boolean> {
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { error } = await sb.from('studio_users').delete().eq('id', userId);
+    if (error) throw error;
+    return true;
+  }
+  const store = readLocalStore();
+  store.studioUsers = store.studioUsers ?? [];
+  const idx = store.studioUsers.findIndex((u) => u.id === userId);
+  if (idx === -1) return false;
+  store.studioUsers.splice(idx, 1);
+  saveLocalStore(store);
+  return true;
+}
+
+export async function getCustomDomain(): Promise<string | null> {
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { data } = await sb
+      .from('organizations')
+      .select('custom_domain')
+      .eq('id', DEFAULT_ORG_ID)
+      .maybeSingle();
+    return data?.custom_domain ?? null;
+  }
+  const store = readLocalStore();
+  return store.organizations[0]?.customDomain ?? null;
+}
+
+export async function updateCustomDomain(domain: string | null): Promise<string | null> {
+  const clean = domain
+    ? domain
+        .trim()
+        .toLowerCase()
+        .replace(/^https?:\/\//, '')
+        .replace(/\/.*$/, '') || null
+    : null;
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { error } = await sb
+      .from('organizations')
+      .update({ custom_domain: clean })
+      .eq('id', DEFAULT_ORG_ID);
+    if (error) throw error;
+    return clean;
+  }
+  const store = readLocalStore();
+  if (store.organizations[0]) {
+    store.organizations[0].customDomain = clean;
+    saveLocalStore(store);
+  }
+  return clean;
+}
+
+export async function getProofOfPlayReport(params: {
+  days?: number;
+  venueId?: string | null;
+}): Promise<ProofOfPlayReport> {
+  const days = Math.max(1, Math.min(90, Math.round(params.days ?? 30)));
+  const sinceIso = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
+  const state = await getDashboardState();
+  const scopedScreens = params.venueId
+    ? state.screens.filter((s) => s.venueId === params.venueId)
+    : state.screens;
+  const screenIdSet = new Set(scopedScreens.map((s) => s.id));
+
+  let rows: { screen_id: string; playing_title: string | null; created_at: string }[] = [];
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const screenIds = Array.from(screenIdSet);
+    if (screenIds.length > 0) {
+      const { data } = await sb
+        .from('device_heartbeats')
+        .select('screen_id, playing_title, created_at')
+        .in('screen_id', screenIds)
+        .gte('created_at', sinceIso)
+        .limit(50000);
+      rows = (data ?? []) as { screen_id: string; playing_title: string | null; created_at: string }[];
+    }
+  } else {
+    const store = readLocalStore();
+    rows = (store.heartbeats ?? [])
+      .filter((h) => screenIdSet.has(h.screenId) && h.createdAt >= sinceIso)
+      .map((h) => ({
+        screen_id: h.screenId,
+        playing_title: h.playingTitle,
+        created_at: h.createdAt,
+      }));
+  }
+
+  const byScreen = new Map<string, { total: number; active: number; blackout: number }>();
+  const byClip = new Map<string, number>();
+
+  for (const r of rows) {
+    const st = byScreen.get(r.screen_id) ?? { total: 0, active: 0, blackout: 0 };
+    st.total += 1;
+    const title = (r.playing_title ?? '').trim();
+    const isBlackout = title.includes('Ngủ màn hình đen') || title.toLowerCase().includes('blackout');
+    if (isBlackout) {
+      st.blackout += 1;
+    } else if (title) {
+      st.active += 1;
+      byClip.set(title, (byClip.get(title) ?? 0) + 1);
+    }
+    byScreen.set(r.screen_id, st);
+  }
+
+  const screens: ProofOfPlayScreenSummary[] = scopedScreens.map((s) => {
+    const stats = byScreen.get(s.id) ?? { total: 0, active: 0, blackout: 0 };
+    const venue = state.venues.find((v) => v.id === s.venueId);
+    return {
+      screenId: s.id,
+      screenName: s.name,
+      venueName: venue?.name ?? 'TYM Screen',
+      totalHeartbeats: stats.total,
+      activePlaybackHeartbeats: stats.active,
+      blackoutHeartbeats: stats.blackout,
+      estimatedOnlineHours: Number((stats.total / 60).toFixed(2)),
+      estimatedPlaybackHours: Number((stats.active / 60).toFixed(2)),
+      lastSeenAt: s.lastSeenAt ?? null,
+    };
+  });
+
+  const totalActive = screens.reduce((acc, s) => acc + s.activePlaybackHeartbeats, 0);
+  const totalOnline = screens.reduce((acc, s) => acc + s.totalHeartbeats, 0);
+  const totalBlackout = screens.reduce((acc, s) => acc + s.blackoutHeartbeats, 0);
+
+  const clips: ProofOfPlayClipSummary[] = Array.from(byClip.entries())
+    .sort((a, b) => b[1] - a[1])
+    .map(([title, activeMinutes]) => ({
+      title,
+      activeMinutes,
+      estimatedHours: Number((activeMinutes / 60).toFixed(2)),
+      sharePct: totalActive > 0 ? Math.round((activeMinutes / totalActive) * 100) : 0,
+    }));
+
+  return {
+    days,
+    generatedAt: new Date().toISOString(),
+    totalOnlineHours: Number((totalOnline / 60).toFixed(2)),
+    totalPlaybackHours: Number((totalActive / 60).toFixed(2)),
+    totalBlackoutHours: Number((totalBlackout / 60).toFixed(2)),
+    screens,
+    clips,
+  };
 }

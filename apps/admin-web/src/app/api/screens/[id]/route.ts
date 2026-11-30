@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
-import { deleteScreen, updateScreenSettings } from '@/lib/store';
+import { getStudioSession } from '@/lib/auth';
+import { deleteScreen, getDashboardState, updateScreenSettings } from '@/lib/store';
 import type {
   ActiveHoursConfig,
   FlashNoticeConfig,
@@ -14,6 +15,17 @@ export async function PATCH(
 ) {
   try {
     const { id } = await context.params;
+    const session = await getStudioSession();
+    if (session?.role === 'venue_owner') {
+      const st = await getDashboardState();
+      const target = st.screens.find((s) => s.id === id);
+      if (!target || target.venueId !== session.venueId) {
+        return NextResponse.json(
+          { error: 'Bạn chỉ có quyền điều khiển màn hình TV của quán mình.' },
+          { status: 403 }
+        );
+      }
+    }
     const body = (await req.json()) as {
       name?: string;
       venueId?: string;
@@ -117,6 +129,13 @@ export async function DELETE(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
+    const session = await getStudioSession();
+    if (session?.role === 'venue_owner') {
+      return NextResponse.json(
+        { error: 'Chỉ TYM Admin mới có quyền ngắt ghép hoặc xóa TV.' },
+        { status: 403 }
+      );
+    }
     const { id } = await context.params;
     const deleted = await deleteScreen(id);
     if (!deleted) {

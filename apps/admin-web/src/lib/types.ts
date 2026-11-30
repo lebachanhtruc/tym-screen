@@ -2,6 +2,55 @@ export type OrientationDeg = 0 | 90 | 180 | 270;
 export type ScaleMode = 'fit' | 'fill';
 export type MediaType = 'video' | 'image';
 export type ScreenStatus = 'pending' | 'paired' | 'disabled';
+export type StudioUserRole = 'admin' | 'venue_owner';
+
+export interface StudioUser {
+  id: string;
+  orgId: string;
+  venueId?: string | null;
+  email: string;
+  displayName: string;
+  role: StudioUserRole;
+  active: boolean;
+  createdAt: string;
+}
+
+export interface StudioSession {
+  role: StudioUserRole;
+  userId: string;
+  email: string;
+  displayName: string;
+  venueId: string | null;
+}
+
+export interface ProofOfPlayScreenSummary {
+  screenId: string;
+  screenName: string;
+  venueName: string;
+  totalHeartbeats: number;
+  activePlaybackHeartbeats: number;
+  blackoutHeartbeats: number;
+  estimatedOnlineHours: number;
+  estimatedPlaybackHours: number;
+  lastSeenAt: string | null;
+}
+
+export interface ProofOfPlayClipSummary {
+  title: string;
+  activeMinutes: number;
+  estimatedHours: number;
+  sharePct: number;
+}
+
+export interface ProofOfPlayReport {
+  days: number;
+  generatedAt: string;
+  totalOnlineHours: number;
+  totalPlaybackHours: number;
+  totalBlackoutHours: number;
+  screens: ProofOfPlayScreenSummary[];
+  clips: ProofOfPlayClipSummary[];
+}
 
 export interface AlertSettings {
   offlineThresholdMin: number;
@@ -24,6 +73,7 @@ export interface Organization {
   slug: string;
   brandLogoUrl?: string | null;
   primaryColor: string;
+  customDomain?: string | null;
   alertSettings?: AlertSettings | null;
   createdAt: string;
 }
@@ -247,4 +297,10 @@ export interface LocalStoreData {
   playlists: Playlist[];
   screens: Screen[];
   schedules: ScreenSchedule[];
+  studioUsers?: (StudioUser & { passwordHash: string })[];
+  heartbeats?: {
+    screenId: string;
+    playingTitle: string | null;
+    createdAt: string;
+  }[];
 }
