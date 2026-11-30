@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
-import { updateScreenSettings } from '@/lib/store';
-import type { ActiveHoursConfig, OrientationDeg } from '@/lib/types';
+import { deleteScreen, updateScreenSettings } from '@/lib/store';
+import type { ActiveHoursConfig, OrientationDeg, ScaleMode } from '@/lib/types';
 
 export async function PATCH(
   req: Request,
@@ -12,10 +12,13 @@ export async function PATCH(
       name?: string;
       venueId?: string;
       orientationDeg?: number;
+      scaleMode?: string;
       muted?: boolean;
+      volumePct?: number;
       defaultPlaylistId?: string | null;
       activeHours?: ActiveHoursConfig | null;
       triggerOtaPrompt?: boolean;
+      requestScreenshot?: boolean;
       forceBump?: boolean;
     };
 
@@ -30,10 +33,34 @@ export async function PATCH(
       orientationDeg = Number(body.orientationDeg) as OrientationDeg;
     }
 
+    let scaleMode: ScaleMode | undefined;
+    if (body.scaleMode !== undefined) {
+      if (body.scaleMode !== 'fit' && body.scaleMode !== 'fill') {
+        return NextResponse.json(
+          { error: 'Tỷ lệ hiển thị chỉ nhận fit hoặc fill.' },
+          { status: 400 }
+        );
+      }
+      scaleMode = body.scaleMode;
+    }
+
+    if (body.volumePct !== undefined) {
+      const v = Number(body.volumePct);
+      if (!Number.isFinite(v) || v < 0 || v > 100) {
+        return NextResponse.json(
+          { error: 'Âm lượng phải nằm trong khoảng 0 đến 100%.' },
+          { status: 400 }
+        );
+      }
+    }
+
     if (body.activeHours !== undefined && body.activeHours !== null) {
       const timeRe = /^([01]\d|2[0-3]):[0-5]\d$/;
       if (!Array.isArray(body.activeHours.windows)) {
-        return NextResponse.json({ error: 'activeHours.windows phải là danh sách khung giờ.' }, { status: 400 });
+        return NextResponse.json(
+          { error: 'activeHours.windows phải là danh sách khung giờ.' },
+          { status: 400 }
+        );
       }
       for (const w of body.activeHours.windows) {
         if (!timeRe.test(w.startTime) || !timeRe.test(w.endTime)) {
@@ -49,10 +76,13 @@ export async function PATCH(
       name: body.name,
       venueId: body.venueId,
       orientationDeg,
+      scaleMode,
       muted: body.muted,
+      volumePct: body.volumePct !== undefined ? Number(body.volumePct) : undefined,
       defaultPlaylistId: body.defaultPlaylistId,
       activeHours: body.activeHours,
       triggerOtaPrompt: body.triggerOtaPrompt,
+      requestScreenshot: body.requestScreenshot,
       forceBump: body.forceBump,
     });
     return NextResponse.json({ screen });
@@ -60,6 +90,25 @@ export async function PATCH(
     return NextResponse.json(
       { error: err instanceof Error ? err.message : 'Failed to update screen' },
       { status: 400 }
+    );
+  }
+}
+
+export async function DELETE(
+  _req: Request,
+  context: { params: Promise<{ id: string }> }
+) {
+  try {
+    const { id } = await context.params;
+    const deleted = await deleteScreen(id);
+    if (!deleted) {
+      return NextResponse.json({ error: 'Không tìm thấy TV để xóa.' }, { status: 404 });
+    }
+    return NextResponse.json({ ok: true, id });
+  } catch (err) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : 'Failed to delete screen' },
+      { status: 500 }
     );
   }
 }

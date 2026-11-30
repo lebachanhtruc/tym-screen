@@ -77,6 +77,7 @@ function TvPreviewContent() {
   }, [current, activeItems.length]);
 
   const isPortrait = screen ? screen.orientationDeg === 90 || screen.orientationDeg === 270 : true;
+  const mediaFitClass = screen?.scaleMode === 'fill' ? 'object-cover' : 'object-contain';
 
   return (
     <main className="flex min-h-screen flex-col items-center justify-between bg-[#050608] px-4 py-6 text-white">
@@ -156,7 +157,7 @@ function TvPreviewContent() {
                 playsInline
                 loop={activeItems.length === 1}
                 onEnded={() => setIndex((i) => (i + 1) % activeItems.length)}
-                className="h-full w-full object-cover"
+                className={`h-full w-full ${mediaFitClass}`}
               />
             ) : (
               // eslint-disable-next-line @next/next/no-img-element
@@ -164,7 +165,7 @@ function TvPreviewContent() {
                 key={current.media.id}
                 src={current.media.publicUrl}
                 alt={current.media.title}
-                className="h-full w-full object-cover"
+                className={`h-full w-full ${mediaFitClass}`}
               />
             )
           ) : (

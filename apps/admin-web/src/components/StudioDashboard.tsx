@@ -31,12 +31,21 @@ import {
   Download,
   ArrowUpCircle,
   ShieldCheck,
+  Camera,
+  Bell,
+  AlertTriangle,
+  Maximize2,
+  Minimize2,
+  Pencil,
 } from 'lucide-react';
 import type {
   ActiveHoursConfig,
+  AlertSettings,
   MediaAsset,
+  OfflineAlertItem,
   OrientationDeg,
   Playlist,
+  ScaleMode,
   Screen,
   ScreenSchedule,
   Venue,
@@ -50,6 +59,7 @@ import { isWithinActiveHours, resolveActivePlaylist } from '@/lib/schedule-evalu
 import { PairingModal } from './PairingModal';
 import { MediaUploadPanel } from './MediaUploadPanel';
 import { ActiveHoursModal } from './ActiveHoursModal';
+import { AlertSettingsModal } from './AlertSettingsModal';
 
 type TabKey = 'screens' | 'media' | 'playlists' | 'schedules' | 'venues';
 
@@ -57,6 +67,8 @@ interface DashboardStateResponse {
   mode: 'supabase' | 'local';
   storageMode: 'r2' | 'local';
   latestAppRelease?: AppReleaseConfig;
+  alertSettings?: AlertSettings;
+  offlineAlerts?: OfflineAlertItem[];
   serverTimeIso: string;
   venues: Venue[];
   mediaAssets: MediaAsset[];
@@ -106,6 +118,20 @@ export function StudioDashboard({ onLogout }: { onLogout: () => Promise<void> })
   const [previewAsset, setPreviewAsset] = useState<MediaAsset | null>(null);
   const [activeHoursScreen, setActiveHoursScreen] = useState<Screen | null>(null);
   const [otaGuideScreen, setOtaGuideScreen] = useState<Screen | null>(null);
+  const [showAlertModal, setShowAlertModal] = useState(false);
+  const [screenshotPreview, setScreenshotPreview] = useState<{
+    screenName: string;
+    url: string;
+    capturedAt?: string | null;
+  } | null>(null);
+  const [renamingScreen, setRenamingScreen] = useState<{ id: string; name: string } | null>(null);
+  const [editingVenue, setEditingVenue] = useState<{
+    id: string;
+    name: string;
+    address: string;
+    phone: string;
+    timezone: string;
+  } | null>(null);
 
   // Playlist editor state
   const [selectedPlaylistId, setSelectedPlaylistId] = useState<string>('');
@@ -206,11 +232,15 @@ export function StudioDashboard({ onLogout }: { onLogout: () => Promise<void> })
   async function patchScreen(
     screenId: string,
     payload: {
+      name?: string;
       orientationDeg?: OrientationDeg;
+      scaleMode?: ScaleMode;
       muted?: boolean;
+      volumePct?: number;
       defaultPlaylistId?: string | null;
       activeHours?: ActiveHoursConfig | null;
       triggerOtaPrompt?: boolean;
+      requestScreenshot?: boolean;
       forceBump?: boolean;
     },
     successLabel: string
@@ -226,6 +256,76 @@ export function StudioDashboard({ onLogout }: { onLogout: () => Promise<void> })
     } else {
       const data = (await res.json()) as { error?: string };
       showToast(`Lỗi: ${data.error || 'Không thể cập nhật TV'}`);
+    }
+  }
+
+  async function handleDeleteScreen(screen: Screen) {
+    if (
+      !window.confirm(
+        `Ngắt ghép và xóa "${screen.name}" khỏi hệ thống? TV sẽ quay về màn hình mã ghép 6 ký tự.`
+      )
+    ) {
+      return;
+    }
+    const res = await fetch(`/api/screens/${screen.id}`, { method: 'DELETE' });
+    if (res.ok) {
+      await fetchState();
+      showToast(`Đã ngắt ghép và xóa ${screen.name}`);
+    } else {
+      const d = (await res.json()) as { error?: string };
+      showToast(`Lỗi: ${d.error || 'Không thể xóa TV'}`);
+    }
+  }
+
+  async function handleDeletePlaylist(pl: Playlist) {
+    if (!window.confirm(`Xóa Playlist "${pl.name}"? Các lịch gắn Playlist này cũng sẽ bị gỡ.`)) {
+      return;
+    }
+    const res = await fetch(`/api/playlists?id=${encodeURIComponent(pl.id)}`, { method: 'DELETE' });
+    if (res.ok) {
+      if (selectedPlaylistId === pl.id) setSelectedPlaylistId('');
+      await fetchState();
+      showToast(`Đã xóa Playlist "${pl.name}"`);
+    } else {
+      const d = (await res.json()) as { error?: string };
+      showToast(`Lỗi: ${d.error || 'Không thể xóa Playlist'}`);
+    }
+  }
+
+  async function handleDeleteVenue(venue: Venue) {
+    if (!window.confirm(`Xóa quán "${venue.name}"?`)) return;
+    const res = await fetch(`/api/venues?id=${encodeURIComponent(venue.id)}`, { method: 'DELETE' });
+    if (res.ok) {
+      if (selectedVenueFilter === venue.id) setSelectedVenueFilter('all');
+      await fetchState();
+      showToast(`Đã xóa quán "${venue.name}"`);
+    } else {
+      const d = (await res.json()) as { error?: string };
+      showToast(`Lỗi: ${d.error || 'Không thể xóa quán'}`);
+    }
+  }
+
+  async function handleSaveEditedVenue(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editingVenue || !editingVenue.name.trim()) return;
+    const res = await fetch('/api/venues', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        id: editingVenue.id,
+        name: editingVenue.name.trim(),
+        address: editingVenue.address.trim() || null,
+        phone: editingVenue.phone.trim() || null,
+        timezone: editingVenue.timezone,
+      }),
+    });
+    if (res.ok) {
+      setEditingVenue(null);
+      await fetchState();
+      showToast('Đã cập nhật thông tin quán!');
+    } else {
+      const d = (await res.json()) as { error?: string };
+      showToast(`Lỗi: ${d.error || 'Không thể sửa quán'}`);
     }
   }
 
@@ -431,6 +531,24 @@ export function StudioDashboard({ onLogout }: { onLogout: () => Promise<void> })
 
             <button
               type="button"
+              onClick={() => setShowAlertModal(true)}
+              title="Cài đặt cảnh báo TV rớt mạng"
+              className={`relative rounded-xl border p-2 transition ${
+                (state.offlineAlerts?.length ?? 0) > 0
+                  ? 'border-red-500/45 bg-red-500/15 text-red-300 hover:bg-red-500/25'
+                  : 'border-white/10 bg-[#11151C] text-zinc-400 hover:border-[#D4A853]/40 hover:text-[#F5DFAC]'
+              }`}
+            >
+              <Bell className="h-4 w-4" />
+              {(state.offlineAlerts?.length ?? 0) > 0 && (
+                <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[9px] font-bold text-white">
+                  {state.offlineAlerts!.length}
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
               onClick={() => void fetchState()}
               title="Làm mới trạng thái"
               className="rounded-xl border border-white/10 bg-[#11151C] p-2 text-zinc-400 transition hover:border-white/25 hover:text-white"
@@ -483,6 +601,32 @@ export function StudioDashboard({ onLogout }: { onLogout: () => Promise<void> })
       )}
 
       <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
+        {/* Active-Hours-Aware Offline Alert Strip */}
+        {(state.offlineAlerts?.length ?? 0) > 0 && (
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-red-500/40 bg-red-500/10 px-4 py-3">
+            <div className="flex items-start gap-2.5">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-400" />
+              <div className="text-xs text-red-200">
+                <p className="font-bold text-red-300">
+                  Cảnh báo: {state.offlineAlerts!.length} TV đang mất tín hiệu trong giờ mở cửa!
+                </p>
+                <p className="mt-0.5 text-red-200/80">
+                  {state.offlineAlerts!
+                    .map((a) => `${a.screenName} (${a.minutesOffline} phút)`)
+                    .join(' · ')}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowAlertModal(true)}
+              className="rounded-xl border border-red-400/40 bg-red-500/20 px-3 py-1.5 text-xs font-semibold text-red-100 hover:bg-red-500/30"
+            >
+              Cấu hình cảnh báo Telegram / Webhook
+            </button>
+          </div>
+        )}
+
         {/* KPI Strip */}
         <section className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
           <div className="rounded-2xl border border-white/8 bg-[#11151C] p-4">
@@ -645,15 +789,98 @@ export function StudioDashboard({ onLogout }: { onLogout: () => Promise<void> })
                           </p>
                         </div>
 
-                        <Link
-                          href={`/tv-preview?screenId=${screen.id}`}
-                          className="inline-flex items-center gap-1.5 rounded-xl border border-[#D4A853]/40 bg-[#D4A853]/12 px-3 py-2 text-xs font-semibold text-[#F5DFAC] transition hover:bg-[#D4A853]/25"
-                        >
-                          <Play className="h-3.5 w-3.5" />
-                          Xem thử TV
-                          <ExternalLink className="h-3 w-3 opacity-70" />
-                        </Link>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void patchScreen(
+                                screen.id,
+                                { requestScreenshot: true },
+                                `Đã gửi lệnh chụp màn hình thật cho ${screen.name} (chờ 5–60 giây)...`
+                              )
+                            }
+                            title="Chụp khung hình thật đang hiển thị trên TV ngoài quán"
+                            className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-[#090B0F] px-2.5 py-2 text-xs font-semibold text-zinc-200 transition hover:border-[#D4A853]/50 hover:text-[#F5DFAC]"
+                          >
+                            <Camera className="h-3.5 w-3.5 text-[#D4A853]" />
+                            {screen.screenshotRequestedAt ? 'Đang chụp...' : 'Chụp TV'}
+                          </button>
+
+                          <Link
+                            href={`/tv-preview?screenId=${screen.id}`}
+                            className="inline-flex items-center gap-1.5 rounded-xl border border-[#D4A853]/40 bg-[#D4A853]/12 px-3 py-2 text-xs font-semibold text-[#F5DFAC] transition hover:bg-[#D4A853]/25"
+                          >
+                            <Play className="h-3.5 w-3.5" />
+                            Xem thử TV
+                            <ExternalLink className="h-3 w-3 opacity-70" />
+                          </Link>
+
+                          <button
+                            type="button"
+                            onClick={() => setRenamingScreen({ id: screen.id, name: screen.name })}
+                            title="Đổi tên TV"
+                            className="rounded-xl border border-white/10 bg-[#090B0F] p-2 text-zinc-400 transition hover:border-white/25 hover:text-white"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => void handleDeleteScreen(screen)}
+                            title="Ngắt ghép & xóa TV"
+                            className="rounded-xl border border-white/10 bg-[#090B0F] p-2 text-zinc-500 transition hover:border-red-500/40 hover:text-red-400"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
                       </div>
+
+                      {/* Live Captured Screenshot Strip (when available) */}
+                      {screen.lastScreenshotUrl && (
+                        <div className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#090B0F] p-2.5">
+                          <div className="flex items-center gap-3 min-w-0">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setScreenshotPreview({
+                                  screenName: screen.name,
+                                  url: screen.lastScreenshotUrl!,
+                                  capturedAt: screen.lastScreenshotAt,
+                                })
+                              }
+                              className="h-12 w-20 shrink-0 overflow-hidden rounded-lg border border-white/15 bg-black hover:border-[#D4A853]"
+                            >
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img
+                                src={screen.lastScreenshotUrl}
+                                alt={`Ảnh thật ${screen.name}`}
+                                className="h-full w-full object-cover"
+                              />
+                            </button>
+                            <div className="min-w-0">
+                              <p className="text-[11px] font-semibold text-zinc-200">
+                                Ảnh chụp thực tế từ TV
+                              </p>
+                              <p className="text-[10px] text-zinc-500">
+                                Chụp {formatRelativeTime(screen.lastScreenshotAt)} · Bấm vào ảnh để phóng to
+                              </p>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setScreenshotPreview({
+                                screenName: screen.name,
+                                url: screen.lastScreenshotUrl!,
+                                capturedAt: screen.lastScreenshotAt,
+                              })
+                            }
+                            className="shrink-0 rounded-lg border border-white/12 px-2.5 py-1 text-[11px] font-semibold text-zinc-300 hover:border-[#D4A853]/50 hover:text-[#F5DFAC]"
+                          >
+                            Phóng to
+                          </button>
+                        </div>
+                      )}
 
                       {/* Live Telemetry Bar */}
                       <div className="mt-4 grid grid-cols-1 gap-2 rounded-xl border border-white/8 bg-[#090B0F] p-3 sm:grid-cols-3">
@@ -698,7 +925,7 @@ export function StudioDashboard({ onLogout }: { onLogout: () => Promise<void> })
                             <RotateCw className="h-3.5 w-3.5 text-[#D4A853]" />
                             Xoay màn hình từ xa:
                           </span>
-                          <div className="flex gap-1.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
                             {([0, 90, 180, 270] as OrientationDeg[]).map((deg) => (
                               <button
                                 key={deg}
@@ -717,6 +944,74 @@ export function StudioDashboard({ onLogout }: { onLogout: () => Promise<void> })
                                 }`}
                               >
                                 {deg}°
+                              </button>
+                            ))}
+
+                            <span className="mx-1 h-4 w-px bg-white/10" />
+
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void patchScreen(
+                                  screen.id,
+                                  { scaleMode: screen.scaleMode === 'fill' ? 'fit' : 'fill' },
+                                  screen.scaleMode === 'fill'
+                                    ? `Đã chuyển ${screen.name} sang Vừa khung (Fit)`
+                                    : `Đã chuyển ${screen.name} sang Phủ tràn (Fill)`
+                                )
+                              }
+                              title="Chuyển đổi giữa Vừa khung (Fit) và Phủ tràn màn hình (Fill)"
+                              className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${
+                                screen.scaleMode === 'fill'
+                                  ? 'border-[#D4A853] bg-[#D4A853]/20 text-[#F5DFAC]'
+                                  : 'border-white/10 bg-[#090B0F] text-zinc-300 hover:border-white/25'
+                              }`}
+                            >
+                              {screen.scaleMode === 'fill' ? (
+                                <>
+                                  <Maximize2 className="h-3 w-3" /> Fill
+                                </>
+                              ) : (
+                                <>
+                                  <Minimize2 className="h-3 w-3" /> Fit
+                                </>
+                              )}
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* Granular Volume Slider (0–100%) */}
+                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/8 bg-[#090B0F] px-3 py-2">
+                          <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-zinc-400">
+                            {screen.muted ? (
+                              <VolumeX className="h-3.5 w-3.5 text-zinc-500" />
+                            ) : (
+                              <Volume2 className="h-3.5 w-3.5 text-emerald-400" />
+                            )}
+                            Âm lượng TV:{' '}
+                            <strong className="font-mono text-zinc-200">
+                              {screen.muted ? '0% (Tắt tiếng)' : `${screen.volumePct ?? 100}%`}
+                            </strong>
+                          </span>
+                          <div className="flex items-center gap-1">
+                            {[25, 50, 75, 100].map((pct) => (
+                              <button
+                                key={pct}
+                                type="button"
+                                onClick={() =>
+                                  void patchScreen(
+                                    screen.id,
+                                    { muted: false, volumePct: pct },
+                                    `Đã chỉnh âm lượng ${screen.name} về ${pct}%`
+                                  )
+                                }
+                                className={`rounded-md border px-2 py-0.5 font-mono text-[10px] font-semibold transition ${
+                                  !screen.muted && (screen.volumePct ?? 100) === pct
+                                    ? 'border-emerald-400/50 bg-emerald-500/20 text-emerald-200'
+                                    : 'border-white/10 bg-[#11151C] text-zinc-400 hover:border-white/25'
+                                }`}
+                              >
+                                {pct}%
                               </button>
                             ))}
                           </div>
@@ -1000,15 +1295,26 @@ export function StudioDashboard({ onLogout }: { onLogout: () => Promise<void> })
                           <p className="text-xs text-zinc-400">{activePlaylist.description}</p>
                         )}
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => void handleSavePlaylist()}
-                        disabled={savingPlaylist}
-                        className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#D4A853] to-[#B98B35] px-4 py-2 text-xs font-bold text-black shadow-lg shadow-[#D4A853]/15 transition hover:brightness-110 disabled:opacity-50"
-                      >
-                        <Save className="h-4 w-4" />
-                        {savingPlaylist ? 'Đang lưu...' : 'Lưu & Đẩy Lên TV'}
-                      </button>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => void handleDeletePlaylist(activePlaylist)}
+                          title="Xóa Playlist này"
+                          className="inline-flex items-center gap-1 rounded-xl border border-white/12 bg-[#090B0F] px-3 py-2 text-xs font-semibold text-zinc-400 transition hover:border-red-500/40 hover:text-red-400"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          Xóa
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleSavePlaylist()}
+                          disabled={savingPlaylist}
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#D4A853] to-[#B98B35] px-4 py-2 text-xs font-bold text-black shadow-lg shadow-[#D4A853]/15 transition hover:brightness-110 disabled:opacity-50"
+                        >
+                          <Save className="h-4 w-4" />
+                          {savingPlaylist ? 'Đang lưu...' : 'Lưu & Đẩy Lên TV'}
+                        </button>
+                      </div>
                     </div>
 
                     {draftItems.length === 0 ? (
@@ -1358,9 +1664,35 @@ export function StudioDashboard({ onLogout }: { onLogout: () => Promise<void> })
                           {venue.phone ? ` · SĐT: ${venue.phone}` : ''}
                         </p>
                       </div>
-                      <span className="rounded-xl bg-[#D4A853]/15 px-3 py-1.5 text-xs font-bold text-[#E8C77B]">
-                        {tvCount} màn hình
-                      </span>
+                      <div className="flex items-center gap-2">
+                        <span className="rounded-xl bg-[#D4A853]/15 px-3 py-1.5 text-xs font-bold text-[#E8C77B]">
+                          {tvCount} màn hình
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setEditingVenue({
+                              id: venue.id,
+                              name: venue.name,
+                              address: venue.address ?? '',
+                              phone: venue.phone ?? '',
+                              timezone: venue.timezone,
+                            })
+                          }
+                          title="Chỉnh sửa thông tin quán"
+                          className="rounded-xl border border-white/10 bg-[#090B0F] p-2 text-zinc-400 hover:border-white/25 hover:text-white"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleDeleteVenue(venue)}
+                          title="Xóa quán"
+                          className="rounded-xl border border-white/10 bg-[#090B0F] p-2 text-zinc-500 hover:border-red-500/40 hover:text-red-400"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
                     </div>
                   </div>
                 );
@@ -1525,6 +1857,171 @@ export function StudioDashboard({ onLogout }: { onLogout: () => Promise<void> })
               >
                 Đã hiểu
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Offline Alert Settings Modal */}
+      {showAlertModal && (
+        <AlertSettingsModal
+          initialSettings={
+            state.alertSettings ?? {
+              offlineThresholdMin: 15,
+              telegramBotToken: null,
+              telegramChatId: null,
+              webhookUrl: null,
+            }
+          }
+          activeAlerts={state.offlineAlerts ?? []}
+          onClose={() => setShowAlertModal(false)}
+          onSaved={fetchState}
+        />
+      )}
+
+      {/* Rename TV Modal */}
+      {renamingScreen && (
+        <div
+          onClick={() => setRenamingScreen(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur"
+        >
+          <form
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!renamingScreen.name.trim()) return;
+              await patchScreen(
+                renamingScreen.id,
+                { name: renamingScreen.name.trim() },
+                `Đã đổi tên TV thành "${renamingScreen.name.trim()}"`
+              );
+              setRenamingScreen(null);
+            }}
+            className="w-full max-w-sm rounded-2xl border border-[#D4A853]/35 bg-[#11151C] p-5 space-y-4 shadow-2xl"
+          >
+            <h3 className="text-sm font-bold text-white">Đổi Tên Màn Hình TV</h3>
+            <input
+              type="text"
+              value={renamingScreen.name}
+              onChange={(e) => setRenamingScreen({ ...renamingScreen, name: e.target.value })}
+              required
+              className="w-full rounded-xl border border-white/12 bg-[#090B0F] px-3.5 py-2.5 text-xs text-white outline-none focus:border-[#D4A853]"
+            />
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setRenamingScreen(null)}
+                className="rounded-xl border border-white/12 px-3.5 py-2 text-xs text-zinc-300"
+              >
+                Hủy
+              </button>
+              <button
+                type="submit"
+                className="rounded-xl bg-[#D4A853] px-4 py-2 text-xs font-bold text-black"
+              >
+                Lưu tên mới
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Edit Venue Modal */}
+      {editingVenue && (
+        <div
+          onClick={() => setEditingVenue(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur"
+        >
+          <form
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={handleSaveEditedVenue}
+            className="w-full max-w-md rounded-2xl border border-[#D4A853]/35 bg-[#11151C] p-5 space-y-3.5 shadow-2xl"
+          >
+            <h3 className="text-sm font-bold text-white">Chỉnh Sửa Thông Tin Quán</h3>
+            <input
+              type="text"
+              value={editingVenue.name}
+              onChange={(e) => setEditingVenue({ ...editingVenue, name: e.target.value })}
+              required
+              placeholder="Tên quán"
+              className="w-full rounded-xl border border-white/12 bg-[#090B0F] px-3.5 py-2 text-xs text-white outline-none focus:border-[#D4A853]"
+            />
+            <input
+              type="text"
+              value={editingVenue.address}
+              onChange={(e) => setEditingVenue({ ...editingVenue, address: e.target.value })}
+              placeholder="Địa chỉ"
+              className="w-full rounded-xl border border-white/12 bg-[#090B0F] px-3.5 py-2 text-xs text-white outline-none focus:border-[#D4A853]"
+            />
+            <div className="grid grid-cols-2 gap-2.5">
+              <input
+                type="text"
+                value={editingVenue.phone}
+                onChange={(e) => setEditingVenue({ ...editingVenue, phone: e.target.value })}
+                placeholder="Số điện thoại"
+                className="w-full rounded-xl border border-white/12 bg-[#090B0F] px-3 py-2 text-xs text-white outline-none focus:border-[#D4A853]"
+              />
+              <input
+                type="text"
+                value={editingVenue.timezone}
+                onChange={(e) => setEditingVenue({ ...editingVenue, timezone: e.target.value })}
+                placeholder="America/Toronto"
+                className="w-full rounded-xl border border-white/12 bg-[#090B0F] px-3 py-2 text-xs text-white outline-none focus:border-[#D4A853]"
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setEditingVenue(null)}
+                className="rounded-xl border border-white/12 px-3.5 py-2 text-xs text-zinc-300"
+              >
+                Hủy
+              </button>
+              <button
+                type="submit"
+                className="rounded-xl bg-[#D4A853] px-4 py-2 text-xs font-bold text-black"
+              >
+                Lưu thay đổi
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Live TV Screenshot Lightbox */}
+      {screenshotPreview && (
+        <div
+          onClick={() => setScreenshotPreview(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 backdrop-blur"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="relative flex max-h-[90vh] max-w-4xl flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#11151C]"
+          >
+            <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
+              <div>
+                <p className="text-xs font-bold text-white">
+                  Ảnh chụp thực tế — {screenshotPreview.screenName}
+                </p>
+                <p className="text-[10px] text-zinc-400">
+                  Cập nhật {formatRelativeTime(screenshotPreview.capturedAt)}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setScreenshotPreview(null)}
+                className="rounded-lg p-1 text-zinc-400 hover:bg-white/10 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="bg-black p-2">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={screenshotPreview.url}
+                alt={screenshotPreview.screenName}
+                className="max-h-[75vh] w-full object-contain"
+              />
             </div>
           </div>
         </div>

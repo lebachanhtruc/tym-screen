@@ -50,6 +50,12 @@ class DevicePrefs(private val context: Context) {
         prefs.edit().putString(KEY_LAST_PROMPTED_OTA_AT, timestampIso).apply()
     }
 
+    fun getLastScreenshotReqAt(): String? = prefs.getString(KEY_LAST_SCREENSHOT_REQ_AT, null)
+
+    fun setLastScreenshotReqAt(timestampIso: String?) {
+        prefs.edit().putString(KEY_LAST_SCREENSHOT_REQ_AT, timestampIso).apply()
+    }
+
     fun saveManifest(manifest: DeviceSyncManifest) {
         val tmp = File(context.filesDir, "cached_manifest.json.tmp")
         tmp.writeText(json.encodeToString(manifest))
@@ -78,5 +84,6 @@ class DevicePrefs(private val context: Context) {
         private const val KEY_DEVICE_TOKEN = "device_token"
         private const val KEY_LAST_ETAG = "last_etag"
         private const val KEY_LAST_PROMPTED_OTA_AT = "last_prompted_ota_at"
+        private const val KEY_LAST_SCREENSHOT_REQ_AT = "last_screenshot_req_at"
     }
 }

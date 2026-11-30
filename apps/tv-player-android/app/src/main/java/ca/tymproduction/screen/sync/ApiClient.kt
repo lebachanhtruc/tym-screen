@@ -100,4 +100,16 @@ class ApiClient {
             httpClient.newCall(req).execute().use { it.isSuccessful }
         }.getOrDefault(false)
     }
+
+    fun uploadScreenshot(baseUrl: String, deviceToken: String, jpegBytes: ByteArray): Boolean {
+        val jpegMediaType = "image/jpeg".toMediaType()
+        val req = Request.Builder()
+            .url("$baseUrl/api/devices/screenshot")
+            .header("X-Device-Token", deviceToken)
+            .post(jpegBytes.toRequestBody(jpegMediaType))
+            .build()
+        return runCatching {
+            httpClient.newCall(req).execute().use { it.isSuccessful }
+        }.getOrDefault(false)
+    }
 }

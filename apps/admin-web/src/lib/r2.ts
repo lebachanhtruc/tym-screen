@@ -62,6 +62,40 @@ export async function createMediaUploadTarget(params: {
   };
 }
 
+export async function uploadBufferObject(params: {
+  r2Key: string;
+  buffer: Buffer;
+  mimeType: string;
+  origin: string;
+  cacheControl?: string;
+}): Promise<{ publicUrl: string; mode: 'r2' | 'local' }> {
+  if (isR2Configured()) {
+    const client = getR2Client();
+    await client.send(
+      new PutObjectCommand({
+        Bucket: process.env.R2_BUCKET_NAME!,
+        Key: params.r2Key,
+        Body: params.buffer,
+        ContentType: params.mimeType,
+        CacheControl: params.cacheControl ?? 'no-cache',
+      })
+    );
+    const base = process.env.R2_PUBLIC_URL!.replace(/\/$/, '');
+    return {
+      publicUrl: `${base}/${params.r2Key}`,
+      mode: 'r2',
+    };
+  }
+
+  const filePath = resolveSafeLocalMediaPath(params.r2Key);
+  fs.writeFileSync(filePath, params.buffer);
+  const safeEncodedKey = encodeURIComponent(params.r2Key);
+  return {
+    publicUrl: `${params.origin}/api/media/local-file?key=${safeEncodedKey}`,
+    mode: 'local',
+  };
+}
+
 export async function deleteMediaObject(r2Key: string): Promise<void> {
   if (isR2Configured()) {
     const client = getR2Client();

@@ -8,13 +8,20 @@ import {
   createPlaylist,
   createScreenSchedule,
   createVenue,
+  deletePlaylist,
+  deleteScreen,
+  deleteVenue,
+  evaluateOfflineAlerts,
   getDashboardState,
   normalizePairingCode,
   pollDeviceClaimStatus,
   recordDeviceHeartbeat,
+  recordDeviceScreenshot,
   registerPendingDevice,
+  updateAlertSettings,
   updatePlaylistItems,
   updateScreenSettings,
+  updateVenue,
 } from '../store';
 
 let tmpDir = '';
@@ -157,5 +164,41 @@ describe('TYM Screen Store — End-to-End Pairing, Sync Manifest & Heartbeat', (
     const upgradedScreen = finalState.screens.find((s) => s.id === claimed.screen.id);
     expect(upgradedScreen?.appVersion).toBe('1.3.0');
     expect(upgradedScreen?.otaReadyVersion).toBeNull();
+
+    // 10. Sprint 1: scaleMode ('fill'), volumePct (35%), remote screenshot capture, offline alerts & full CRUD
+    await updateScreenSettings(claimed.screen.id, {
+      name: 'TV Cửa Kính Số 2 — Renamed',
+      scaleMode: 'fill',
+      volumePct: 35,
+      requestScreenshot: true,
+    });
+    const sync4 = await buildDeviceSyncManifest(claimed.deviceToken, 'http://localhost:3050');
+    expect(sync4!.manifest.scaleMode).toBe('fill');
+    expect(sync4!.manifest.volumePct).toBe(35);
+    expect(sync4!.manifest.screenshotRequestedAt).toBeTruthy();
+
+    const shotOk = await recordDeviceScreenshot(
+      claimed.deviceToken,
+      'https://example.com/screenshots/latest.jpg?t=1'
+    );
+    expect(shotOk).toBe(true);
+    const afterShot = (await getDashboardState()).screens.find((s) => s.id === claimed.screen.id);
+    expect(afterShot?.lastScreenshotUrl).toContain('screenshots/latest.jpg');
+    expect(afterShot?.screenshotRequestedAt).toBeNull();
+
+    // Active-hours-aware offline alert evaluation (15 min threshold)
+    await updateAlertSettings({ offlineThresholdMin: 15 });
+    const futureCheck = new Date(Date.now() + 25 * 60 * 1000);
+    const alerts = await evaluateOfflineAlerts(futureCheck);
+    expect(alerts.some((a) => a.screenId === claimed.screen.id)).toBe(true);
+
+    // Venue edit + deletion guard while screen still attached -> delete screen -> delete playlist -> delete venue
+    const renamedVenue = await updateVenue(venue.id, { name: 'Phở Sài Gòn — Downtown' });
+    expect(renamedVenue.name).toBe('Phở Sài Gòn — Downtown');
+    await expect(deleteVenue(venue.id)).rejects.toThrow(/VENUE_HAS_SCREENS/);
+
+    expect(await deleteScreen(claimed.screen.id)).toBe(true);
+    expect(await deletePlaylist(playlist.id)).toBe(true);
+    expect(await deleteVenue(venue.id)).toBe(true);
   });
 });

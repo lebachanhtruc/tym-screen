@@ -1,6 +1,22 @@
 export type OrientationDeg = 0 | 90 | 180 | 270;
+export type ScaleMode = 'fit' | 'fill';
 export type MediaType = 'video' | 'image';
 export type ScreenStatus = 'pending' | 'paired' | 'disabled';
+
+export interface AlertSettings {
+  offlineThresholdMin: number;
+  telegramBotToken?: string | null;
+  telegramChatId?: string | null;
+  webhookUrl?: string | null;
+}
+
+export interface OfflineAlertItem {
+  screenId: string;
+  screenName: string;
+  venueName: string;
+  minutesOffline: number;
+  lastSeenAt: string | null;
+}
 
 export interface Organization {
   id: string;
@@ -8,6 +24,7 @@ export interface Organization {
   slug: string;
   brandLogoUrl?: string | null;
   primaryColor: string;
+  alertSettings?: AlertSettings | null;
   createdAt: string;
 }
 
@@ -98,13 +115,18 @@ export interface Screen {
   pendingPlainToken?: string | null;
   status: ScreenStatus;
   orientationDeg: OrientationDeg;
+  scaleMode: ScaleMode;
   muted: boolean;
+  volumePct: number;
   defaultPlaylistId?: string | null;
   activeHours?: ActiveHoursConfig | null;
   manifestVersion: number;
   appVersion?: string | null;
   otaPromptAt?: string | null;
   otaReadyVersion?: string | null;
+  screenshotRequestedAt?: string | null;
+  lastScreenshotUrl?: string | null;
+  lastScreenshotAt?: string | null;
   lastSeenAt?: string | null;
   lastPlayingTitle?: string | null;
   freeStorageMb?: number | null;
@@ -150,9 +172,12 @@ export interface DeviceSyncManifest {
   timezone: string;
   manifestVersion: number;
   orientationDeg: OrientationDeg;
+  scaleMode: ScaleMode;
   muted: boolean;
+  volumePct: number;
   defaultPlaylistId: string | null;
   activeHours?: ActiveHoursConfig | null;
+  screenshotRequestedAt?: string | null;
   appUpdate?: AppUpdateInfo | null;
   playlists: SyncManifestPlaylist[];
   schedules: {

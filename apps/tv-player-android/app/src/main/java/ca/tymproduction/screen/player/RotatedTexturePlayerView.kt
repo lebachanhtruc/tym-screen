@@ -1,7 +1,11 @@
 package ca.tymproduction.screen.player
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Matrix
+import android.graphics.Paint
 import android.graphics.SurfaceTexture
 import android.net.Uri
 import android.os.Handler
@@ -17,7 +21,12 @@ import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.exoplayer.ExoPlayer
 import coil.load
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.math.max
 import kotlin.math.min
 
 /**
@@ -57,7 +66,9 @@ class RotatedTexturePlayerView @JvmOverloads constructor(
     private var playlist: List<PlayableEntry> = emptyList()
     private var currentIndex: Int = 0
     private var orientationDeg: Int = 0
+    private var scaleMode: String = "fit"
     private var muted: Boolean = false
+    private var volumePct: Int = 100
     private var videoWidth: Int = 1920
     private var videoHeight: Int = 1080
 
@@ -75,10 +86,14 @@ class RotatedTexturePlayerView @JvmOverloads constructor(
         initPlayer()
     }
 
+    private fun effectiveVolume(): Float {
+        return if (muted) 0f else (volumePct.coerceIn(0, 100) / 100f)
+    }
+
     private fun initPlayer() {
         if (exoPlayer != null) return
         val player = ExoPlayer.Builder(context).build().apply {
-            volume = if (muted) 0f else 1f
+            volume = effectiveVolume()
             playWhenReady = true
             addListener(object : Player.Listener {
                 override fun onVideoSizeChanged(size: VideoSize) {
@@ -105,14 +120,26 @@ class RotatedTexturePlayerView @JvmOverloads constructor(
         exoPlayer = player
     }
 
-    fun applyConfig(orientationDeg: Int, muted: Boolean) {
+    fun applyConfig(
+        orientationDeg: Int,
+        muted: Boolean,
+        scaleMode: String = "fit",
+        volumePct: Int = 100,
+    ) {
         val normalizedDeg = when (orientationDeg) {
             90, 180, 270 -> orientationDeg
             else -> 0
         }
         this.orientationDeg = normalizedDeg
+        this.scaleMode = if (scaleMode == "fill") "fill" else "fit"
         this.muted = muted
-        exoPlayer?.volume = if (muted) 0f else 1f
+        this.volumePct = volumePct.coerceIn(0, 100)
+        exoPlayer?.volume = effectiveVolume()
+        imageView.scaleType = if (this.scaleMode == "fill") {
+            ImageView.ScaleType.CENTER_CROP
+        } else {
+            ImageView.ScaleType.FIT_CENTER
+        }
         applyTextureTransform()
         applyImageRotation()
     }
@@ -159,7 +186,7 @@ class RotatedTexturePlayerView @JvmOverloads constructor(
             } else {
                 Player.REPEAT_MODE_OFF
             }
-            player.volume = if (muted) 0f else 1f
+            player.volume = effectiveVolume()
             player.setMediaItem(MediaItem.fromUri(Uri.fromFile(entry.localFile)))
             player.prepare()
             player.play()
@@ -188,17 +215,72 @@ class RotatedTexturePlayerView @JvmOverloads constructor(
 
         val rotatedW = if (orientationDeg == 90 || orientationDeg == 270) vidH else vidW
         val rotatedH = if (orientationDeg == 90 || orientationDeg == 270) vidW else vidH
-        val fitScale = min(viewW / rotatedW, viewH / rotatedH)
+        val targetScale = if (scaleMode == "fill") {
+            max(viewW / rotatedW, viewH / rotatedH)
+        } else {
+            min(viewW / rotatedW, viewH / rotatedH)
+        }
 
         val matrix = Matrix().apply {
             // Undo TextureView's implicit stretch to view bounds
             postScale(vidW / viewW, vidH / viewH, cx, cy)
             // Apply hardware rotation around center
             postRotate(orientationDeg.toFloat(), cx, cy)
-            // Scale cleanly to fill TV canvas while preserving exact aspect ratio
-            postScale(fitScale, fitScale, cx, cy)
+            // Scale cleanly according to Fit (contain) or Fill (cover)
+            postScale(targetScale, targetScale, cx, cy)
         }
         textureView.setTransform(matrix)
+    }
+
+    /**
+     * Captures a compressed live JPEG snapshot of what is physically rendered on TV.
+     * Must be invoked on the Main thread. Always recycles temporary Bitmaps.
+     */
+    fun captureFrameJpeg(isBlackout: Boolean, screenName: String = "TYM Screen", maxWidth: Int = 960): ByteArray? {
+        var bitmap: Bitmap? = null
+        return try {
+            bitmap = if (isBlackout) {
+                Bitmap.createBitmap(640, 360, Bitmap.Config.RGB_565).also { bmp ->
+                    val canvas = Canvas(bmp)
+                    canvas.drawColor(Color.BLACK)
+                    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = Color.parseColor("#8A93A2")
+                        textSize = 22f
+                        textAlign = Paint.Align.CENTER
+                    }
+                    val ts = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
+                    canvas.drawText("BLACKOUT SLEEP MODE", 320f, 165f, paint)
+                    paint.textSize = 15f
+                    canvas.drawText("$screenName · $ts", 320f, 198f, paint)
+                }
+            } else if (textureView.visibility == VISIBLE && textureView.isAvailable && textureView.width > 0 && textureView.height > 0) {
+                val aspect = textureView.height.toFloat() / textureView.width.toFloat()
+                val w = min(maxWidth, textureView.width).coerceAtLeast(320)
+                val h = (w * aspect).toInt().coerceAtLeast(180)
+                textureView.getBitmap(w, h)
+            } else if (width > 0 && height > 0) {
+                val aspect = height.toFloat() / width.toFloat()
+                val w = min(maxWidth, width).coerceAtLeast(320)
+                val h = (w * aspect).toInt().coerceAtLeast(180)
+                Bitmap.createBitmap(w, h, Bitmap.Config.RGB_565).also { bmp ->
+                    val canvas = Canvas(bmp)
+                    canvas.scale(w.toFloat() / width.toFloat(), h.toFloat() / height.toFloat())
+                    draw(canvas)
+                }
+            } else {
+                null
+            }
+
+            if (bitmap == null) return null
+            ByteArrayOutputStream().use { out ->
+                bitmap.compress(Bitmap.CompressFormat.JPEG, 78, out)
+                out.toByteArray()
+            }
+        } catch (_: Exception) {
+            null
+        } finally {
+            bitmap?.recycle()
+        }
     }
 
     private fun applyImageRotation() {

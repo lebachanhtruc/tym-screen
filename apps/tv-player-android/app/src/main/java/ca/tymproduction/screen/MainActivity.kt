@@ -298,6 +298,9 @@ class MainActivity : AppCompatActivity() {
         // Silently pre-download newer APK in background & honor remote 1-click update prompt
         handleAppUpdate(currentManifest?.appUpdate, forcePrompt = false)
 
+        // Honor remote live screenshot capture request (once per requested timestamp)
+        handleScreenshotRequest(baseUrl, token, currentManifest)
+
         // Send lightweight heartbeat telemetry
         val hb = HeartbeatPayload(
             playingMediaId = if (isBlackoutMode) null else currentlyPlaying?.mediaId,
@@ -424,8 +427,34 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private suspend fun handleScreenshotRequest(
+        baseUrl: String,
+        token: String,
+        manifest: DeviceSyncManifest?,
+    ) {
+        val reqAt = manifest?.screenshotRequestedAt?.trim()
+        if (reqAt.isNullOrEmpty() || reqAt == prefs.getLastScreenshotReqAt()) return
+        prefs.setLastScreenshotReqAt(reqAt)
+
+        val jpeg = withContext(Dispatchers.Main) {
+            playerView.captureFrameJpeg(
+                isBlackout = isBlackoutMode,
+                screenName = manifest.screenName,
+            )
+        } ?: return
+
+        withContext(Dispatchers.IO) {
+            apiClient.uploadScreenshot(baseUrl, token, jpeg)
+        }
+    }
+
     private fun applyManifestToPlayer(manifest: DeviceSyncManifest, showOfflineHud: Boolean) {
-        playerView.applyConfig(manifest.orientationDeg, manifest.muted)
+        playerView.applyConfig(
+            orientationDeg = manifest.orientationDeg,
+            muted = manifest.muted,
+            scaleMode = manifest.scaleMode,
+            volumePct = manifest.volumePct,
+        )
         evaluateAndPlayActivePlaylist(manifest)
         if (showOfflineHud) {
             showTransientHud("TYM Screen · Khởi chạy từ Offline Cache (v${manifest.manifestVersion})")

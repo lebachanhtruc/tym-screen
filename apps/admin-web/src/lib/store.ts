@@ -4,19 +4,23 @@ import path from 'path';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type {
   ActiveHoursConfig,
+  AlertSettings,
   DeviceSyncManifest,
   HeartbeatPayload,
   LocalStoreData,
   MediaAsset,
+  OfflineAlertItem,
   OrientationDeg,
   Playlist,
   PlaylistItem,
+  ScaleMode,
   Screen,
   ScreenSchedule,
   Venue,
 } from './types';
 import { getLocalMediaDir, resolveSafeLocalMediaPath } from './r2';
 import { compareSemver, getLatestAppRelease } from './app-release';
+import { isWithinActiveHours } from './schedule-evaluator';
 
 const DEFAULT_ORG_ID = '11111111-1111-4111-8111-111111111111';
 const DEFAULT_VENUE_ID = '22222222-2222-4222-8222-222222222222';
@@ -222,7 +226,9 @@ function seedLocalStoreIfMissing(): LocalStoreData {
         deviceTokenHash: hashToken(demoToken),
         status: 'paired',
         orientationDeg: 90,
+        scaleMode: 'fit',
         muted: true,
+        volumePct: 100,
         defaultPlaylistId: DEFAULT_PLAYLIST_ALL_DAY_ID,
         manifestVersion: 1,
         appVersion: '1.0.0',
@@ -345,13 +351,18 @@ export async function getDashboardState(): Promise<{
         pairingExpiresAt: s.pairing_expires_at,
         status: s.status,
         orientationDeg: s.orientation_deg as OrientationDeg,
+        scaleMode: (s.scale_mode === 'fill' ? 'fill' : 'fit') as ScaleMode,
         muted: s.muted,
+        volumePct: typeof s.volume_pct === 'number' ? s.volume_pct : 100,
         defaultPlaylistId: s.default_playlist_id,
         activeHours: (s.active_hours as ActiveHoursConfig | null) ?? null,
         manifestVersion: s.manifest_version,
         appVersion: s.app_version,
         otaPromptAt: s.ota_prompt_at ?? null,
         otaReadyVersion: s.ota_ready_version ?? null,
+        screenshotRequestedAt: s.screenshot_requested_at ?? null,
+        lastScreenshotUrl: s.last_screenshot_url ?? null,
+        lastScreenshotAt: s.last_screenshot_at ?? null,
         lastSeenAt: s.last_seen_at,
         lastPlayingTitle: s.last_playing_title,
         freeStorageMb: s.free_storage_mb,
@@ -378,7 +389,13 @@ export async function getDashboardState(): Promise<{
     venues: data.venues,
     mediaAssets: data.mediaAssets,
     playlists: data.playlists,
-    screens: data.screens.filter((s) => s.status !== 'pending'),
+    screens: data.screens
+      .filter((s) => s.status !== 'pending')
+      .map((s) => ({
+        ...s,
+        scaleMode: s.scaleMode === 'fill' ? 'fill' : 'fit',
+        volumePct: typeof s.volumePct === 'number' ? s.volumePct : 100,
+      })),
     schedules: data.schedules,
   };
 }
@@ -691,7 +708,9 @@ export async function registerPendingDevice(params: {
       pendingPlainToken: null,
       status: 'pending',
       orientationDeg: 0,
+      scaleMode: 'fit',
       muted: false,
+      volumePct: 100,
       defaultPlaylistId: null,
       manifestVersion: 1,
       appVersion: params.appVersion ?? '1.0.0',
@@ -761,7 +780,9 @@ export async function claimScreenByCode(params: {
         deviceUuid: updated.device_uuid,
         status: updated.status,
         orientationDeg: updated.orientation_deg,
+        scaleMode: (updated.scale_mode === 'fill' ? 'fill' : 'fit') as ScaleMode,
         muted: updated.muted,
+        volumePct: typeof updated.volume_pct === 'number' ? updated.volume_pct : 100,
         defaultPlaylistId: updated.default_playlist_id,
         manifestVersion: updated.manifest_version,
         updatedAt: updated.updated_at,
@@ -836,14 +857,21 @@ export async function updateScreenSettings(
     name?: string;
     venueId?: string;
     orientationDeg?: OrientationDeg;
+    scaleMode?: ScaleMode;
     muted?: boolean;
+    volumePct?: number;
     defaultPlaylistId?: string | null;
     activeHours?: ActiveHoursConfig | null;
     triggerOtaPrompt?: boolean;
+    requestScreenshot?: boolean;
     forceBump?: boolean;
   }
 ): Promise<Screen> {
   const now = new Date().toISOString();
+  const clampedVol =
+    patch.volumePct !== undefined
+      ? Math.max(0, Math.min(100, Math.round(patch.volumePct)))
+      : undefined;
   const sb = getSupabaseAdmin();
   if (sb) {
     const { data: cur } = await sb.from('screens').select('*').eq('id', screenId).single();
@@ -851,15 +879,20 @@ export async function updateScreenSettings(
     const { data, error } = await sb
       .from('screens')
       .update({
-        name: patch.name ?? cur.name,
+        name: patch.name !== undefined ? patch.name.trim() : cur.name,
         venue_id: patch.venueId ?? cur.venue_id,
         orientation_deg: patch.orientationDeg ?? cur.orientation_deg,
+        scale_mode: patch.scaleMode ?? cur.scale_mode ?? 'fit',
         muted: patch.muted ?? cur.muted,
+        volume_pct: clampedVol ?? cur.volume_pct ?? 100,
         default_playlist_id:
           patch.defaultPlaylistId !== undefined ? patch.defaultPlaylistId : cur.default_playlist_id,
         active_hours:
           patch.activeHours !== undefined ? patch.activeHours : (cur.active_hours ?? null),
         ota_prompt_at: patch.triggerOtaPrompt ? now : (cur.ota_prompt_at ?? null),
+        screenshot_requested_at: patch.requestScreenshot
+          ? now
+          : (cur.screenshot_requested_at ?? null),
         manifest_version: cur.manifest_version + 1,
         updated_at: now,
       })
@@ -875,13 +908,18 @@ export async function updateScreenSettings(
       deviceUuid: data.device_uuid,
       status: data.status,
       orientationDeg: data.orientation_deg,
+      scaleMode: (data.scale_mode === 'fill' ? 'fill' : 'fit') as ScaleMode,
       muted: data.muted,
+      volumePct: typeof data.volume_pct === 'number' ? data.volume_pct : 100,
       defaultPlaylistId: data.default_playlist_id,
       activeHours: (data.active_hours as ActiveHoursConfig | null) ?? null,
       manifestVersion: data.manifest_version,
       appVersion: data.app_version ?? null,
       otaPromptAt: data.ota_prompt_at ?? null,
       otaReadyVersion: data.ota_ready_version ?? null,
+      screenshotRequestedAt: data.screenshot_requested_at ?? null,
+      lastScreenshotUrl: data.last_screenshot_url ?? null,
+      lastScreenshotAt: data.last_screenshot_at ?? null,
       lastSeenAt: data.last_seen_at,
       lastPlayingTitle: data.last_playing_title,
       freeStorageMb: data.free_storage_mb,
@@ -896,10 +934,13 @@ export async function updateScreenSettings(
   if (patch.name !== undefined) scr.name = patch.name.trim();
   if (patch.venueId !== undefined) scr.venueId = patch.venueId;
   if (patch.orientationDeg !== undefined) scr.orientationDeg = patch.orientationDeg;
+  if (patch.scaleMode !== undefined) scr.scaleMode = patch.scaleMode;
   if (patch.muted !== undefined) scr.muted = patch.muted;
+  if (clampedVol !== undefined) scr.volumePct = clampedVol;
   if (patch.defaultPlaylistId !== undefined) scr.defaultPlaylistId = patch.defaultPlaylistId;
   if (patch.activeHours !== undefined) scr.activeHours = patch.activeHours;
   if (patch.triggerOtaPrompt) scr.otaPromptAt = now;
+  if (patch.requestScreenshot) scr.screenshotRequestedAt = now;
   scr.manifestVersion += 1;
   scr.updatedAt = now;
   saveLocalStore(store);
@@ -997,12 +1038,17 @@ export async function buildDeviceSyncManifest(
       deviceUuid: s.device_uuid,
       status: s.status,
       orientationDeg: s.orientation_deg as OrientationDeg,
+      scaleMode: (s.scale_mode === 'fill' ? 'fill' : 'fit') as ScaleMode,
       muted: s.muted,
+      volumePct: typeof s.volume_pct === 'number' ? s.volume_pct : 100,
       defaultPlaylistId: s.default_playlist_id,
       activeHours: (s.active_hours as ActiveHoursConfig | null) ?? null,
       manifestVersion: s.manifest_version,
       otaPromptAt: s.ota_prompt_at ?? null,
       otaReadyVersion: s.ota_ready_version ?? null,
+      screenshotRequestedAt: s.screenshot_requested_at ?? null,
+      lastScreenshotUrl: s.last_screenshot_url ?? null,
+      lastScreenshotAt: s.last_screenshot_at ?? null,
       updatedAt: s.updated_at,
     };
   } else if (store) {
@@ -1066,9 +1112,12 @@ export async function buildDeviceSyncManifest(
     timezone: venue?.timezone ?? 'America/Toronto',
     manifestVersion: screen.manifestVersion,
     orientationDeg: screen.orientationDeg,
+    scaleMode: screen.scaleMode === 'fill' ? 'fill' : 'fit',
     muted: screen.muted,
+    volumePct: typeof screen.volumePct === 'number' ? screen.volumePct : 100,
     defaultPlaylistId: screen.defaultPlaylistId ?? null,
     activeHours: screen.activeHours ?? null,
+    screenshotRequestedAt: screen.screenshotRequestedAt ?? null,
     appUpdate: {
       versionName: latestRelease.versionName,
       versionCode: latestRelease.versionCode,
@@ -1155,4 +1204,364 @@ export async function recordDeviceHeartbeat(
   }
   saveLocalStore(store);
   return true;
+}
+
+// ============================================================================
+// SPRINT 1: FULL LIFECYCLE CRUD (DELETE/RENAME), LIVE SCREENSHOTS & ALERTS
+// ============================================================================
+export async function deleteScreen(screenId: string): Promise<boolean> {
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { error } = await sb.from('screens').delete().eq('id', screenId);
+    if (error) throw error;
+    return true;
+  }
+
+  const store = readLocalStore();
+  const idx = store.screens.findIndex((s) => s.id === screenId);
+  if (idx === -1) return false;
+  store.screens.splice(idx, 1);
+  store.schedules = store.schedules.filter((sc) => sc.screenId !== screenId);
+  saveLocalStore(store);
+  return true;
+}
+
+export async function renamePlaylist(
+  playlistId: string,
+  name: string,
+  description?: string | null
+): Promise<Playlist> {
+  const cleanName = name.trim();
+  if (!cleanName) throw new Error('Tên Playlist không được để trống.');
+  const now = new Date().toISOString();
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { data, error } = await sb
+      .from('playlists')
+      .update({
+        name: cleanName,
+        description: description ?? null,
+        updated_at: now,
+      })
+      .eq('id', playlistId)
+      .select()
+      .single();
+    if (error) throw error;
+    const { data: rows } = await sb
+      .from('playlist_items')
+      .select('*')
+      .eq('playlist_id', playlistId)
+      .order('sort_order', { ascending: true });
+    return {
+      id: data.id,
+      orgId: data.org_id,
+      venueId: data.venue_id,
+      name: data.name,
+      description: data.description,
+      items: (rows ?? []).map((r) => ({
+        id: r.id,
+        playlistId: r.playlist_id,
+        mediaId: r.media_id,
+        sortOrder: r.sort_order,
+        durationSec: r.duration_sec,
+      })),
+      updatedAt: data.updated_at,
+    };
+  }
+
+  const store = readLocalStore();
+  const pl = store.playlists.find((p) => p.id === playlistId);
+  if (!pl) throw new Error('Playlist not found');
+  pl.name = cleanName;
+  if (description !== undefined) pl.description = description;
+  pl.updatedAt = now;
+  saveLocalStore(store);
+  return pl;
+}
+
+export async function deletePlaylist(playlistId: string): Promise<boolean> {
+  const now = new Date().toISOString();
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { data: affected } = await sb
+      .from('screens')
+      .select('id, manifest_version')
+      .eq('default_playlist_id', playlistId);
+    for (const s of affected ?? []) {
+      await sb
+        .from('screens')
+        .update({
+          default_playlist_id: null,
+          manifest_version: (s.manifest_version ?? 1) + 1,
+          updated_at: now,
+        })
+        .eq('id', s.id);
+    }
+    await sb.from('screen_schedules').delete().eq('playlist_id', playlistId);
+    const { error } = await sb.from('playlists').delete().eq('id', playlistId);
+    if (error) throw error;
+    return true;
+  }
+
+  const store = readLocalStore();
+  const idx = store.playlists.findIndex((p) => p.id === playlistId);
+  if (idx === -1) return false;
+  store.playlists.splice(idx, 1);
+  store.schedules = store.schedules.filter((sc) => sc.playlistId !== playlistId);
+  for (const scr of store.screens) {
+    if (scr.defaultPlaylistId === playlistId) {
+      scr.defaultPlaylistId = null;
+      scr.manifestVersion += 1;
+      scr.updatedAt = now;
+    }
+  }
+  saveLocalStore(store);
+  return true;
+}
+
+export async function updateVenue(
+  venueId: string,
+  patch: {
+    name?: string;
+    timezone?: string;
+    address?: string | null;
+    phone?: string | null;
+  }
+): Promise<Venue> {
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { data: cur } = await sb.from('venues').select('*').eq('id', venueId).single();
+    if (!cur) throw new Error('Venue not found');
+    const { data, error } = await sb
+      .from('venues')
+      .update({
+        name: patch.name !== undefined ? patch.name.trim() : cur.name,
+        timezone: patch.timezone ?? cur.timezone,
+        address: patch.address !== undefined ? patch.address : cur.address,
+        phone: patch.phone !== undefined ? patch.phone : cur.phone,
+      })
+      .eq('id', venueId)
+      .select()
+      .single();
+    if (error) throw error;
+    return {
+      id: data.id,
+      orgId: data.org_id,
+      name: data.name,
+      timezone: data.timezone,
+      address: data.address,
+      phone: data.phone,
+      createdAt: data.created_at,
+    };
+  }
+
+  const store = readLocalStore();
+  const v = store.venues.find((x) => x.id === venueId);
+  if (!v) throw new Error('Venue not found');
+  if (patch.name !== undefined) v.name = patch.name.trim();
+  if (patch.timezone !== undefined) v.timezone = patch.timezone;
+  if (patch.address !== undefined) v.address = patch.address;
+  if (patch.phone !== undefined) v.phone = patch.phone;
+  saveLocalStore(store);
+  return v;
+}
+
+export async function deleteVenue(venueId: string): Promise<boolean> {
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { count } = await sb
+      .from('screens')
+      .select('id', { count: 'exact', head: true })
+      .eq('venue_id', venueId)
+      .eq('status', 'paired');
+    if ((count ?? 0) > 0) {
+      throw new Error('VENUE_HAS_SCREENS: Quán vẫn còn TV đang hoạt động. Vui lòng chuyển hoặc xóa TV trước.');
+    }
+    const { error } = await sb.from('venues').delete().eq('id', venueId);
+    if (error) throw error;
+    return true;
+  }
+
+  const store = readLocalStore();
+  const hasScreens = store.screens.some((s) => s.venueId === venueId && s.status === 'paired');
+  if (hasScreens) {
+    throw new Error('VENUE_HAS_SCREENS: Quán vẫn còn TV đang hoạt động. Vui lòng chuyển hoặc xóa TV trước.');
+  }
+  const idx = store.venues.findIndex((v) => v.id === venueId);
+  if (idx === -1) return false;
+  store.venues.splice(idx, 1);
+  saveLocalStore(store);
+  return true;
+}
+
+export async function findScreenIdByDeviceToken(plainDeviceToken: string): Promise<string | null> {
+  const tokenHash = hashToken(plainDeviceToken);
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { data } = await sb
+      .from('screens')
+      .select('id')
+      .eq('device_token_hash', tokenHash)
+      .eq('status', 'paired')
+      .maybeSingle();
+    return data?.id ?? null;
+  }
+  const store = readLocalStore();
+  const scr = store.screens.find((s) => s.deviceTokenHash === tokenHash && s.status === 'paired');
+  return scr?.id ?? null;
+}
+
+export async function recordDeviceScreenshot(
+  plainDeviceToken: string,
+  screenshotUrl: string
+): Promise<boolean> {
+  const tokenHash = hashToken(plainDeviceToken);
+  const now = new Date().toISOString();
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { data: scr } = await sb
+      .from('screens')
+      .select('id')
+      .eq('device_token_hash', tokenHash)
+      .maybeSingle();
+    if (!scr) return false;
+    await sb
+      .from('screens')
+      .update({
+        last_screenshot_url: screenshotUrl,
+        last_screenshot_at: now,
+        screenshot_requested_at: null,
+        last_seen_at: now,
+      })
+      .eq('id', scr.id);
+    return true;
+  }
+
+  const store = readLocalStore();
+  const scr = store.screens.find((s) => s.deviceTokenHash === tokenHash);
+  if (!scr) return false;
+  scr.lastScreenshotUrl = screenshotUrl;
+  scr.lastScreenshotAt = now;
+  scr.screenshotRequestedAt = null;
+  scr.lastSeenAt = now;
+  saveLocalStore(store);
+  return true;
+}
+
+export async function getAlertSettings(): Promise<AlertSettings> {
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { data } = await sb
+      .from('organizations')
+      .select('offline_alert_threshold_min, alert_telegram_bot_token, alert_telegram_chat_id, alert_webhook_url')
+      .eq('id', DEFAULT_ORG_ID)
+      .maybeSingle();
+    return {
+      offlineThresholdMin: data?.offline_alert_threshold_min ?? 15,
+      telegramBotToken: data?.alert_telegram_bot_token ?? null,
+      telegramChatId: data?.alert_telegram_chat_id ?? null,
+      webhookUrl: data?.alert_webhook_url ?? null,
+    };
+  }
+  const store = readLocalStore();
+  const org = store.organizations[0];
+  return (
+    org?.alertSettings ?? {
+      offlineThresholdMin: 15,
+      telegramBotToken: null,
+      telegramChatId: null,
+      webhookUrl: null,
+    }
+  );
+}
+
+export async function updateAlertSettings(patch: Partial<AlertSettings>): Promise<AlertSettings> {
+  const current = await getAlertSettings();
+  const next: AlertSettings = {
+    offlineThresholdMin: Math.max(
+      3,
+      Math.min(240, Math.round(patch.offlineThresholdMin ?? current.offlineThresholdMin ?? 15))
+    ),
+    telegramBotToken:
+      patch.telegramBotToken !== undefined
+        ? patch.telegramBotToken?.trim() || null
+        : current.telegramBotToken ?? null,
+    telegramChatId:
+      patch.telegramChatId !== undefined
+        ? patch.telegramChatId?.trim() || null
+        : current.telegramChatId ?? null,
+    webhookUrl:
+      patch.webhookUrl !== undefined
+        ? patch.webhookUrl?.trim() || null
+        : current.webhookUrl ?? null,
+  };
+
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { error } = await sb
+      .from('organizations')
+      .update({
+        offline_alert_threshold_min: next.offlineThresholdMin,
+        alert_telegram_bot_token: next.telegramBotToken,
+        alert_telegram_chat_id: next.telegramChatId,
+        alert_webhook_url: next.webhookUrl,
+      })
+      .eq('id', DEFAULT_ORG_ID);
+    if (error) throw error;
+    return next;
+  }
+
+  const store = readLocalStore();
+  if (store.organizations[0]) {
+    store.organizations[0].alertSettings = next;
+    saveLocalStore(store);
+  }
+  return next;
+}
+
+/**
+ * Evaluates which paired TVs are currently offline BEYOND the threshold
+ * specifically during their configured Active Hours (ignores intentional Blackout Sleep).
+ */
+export async function evaluateOfflineAlerts(now: Date = new Date()): Promise<OfflineAlertItem[]> {
+  const [state, settings] = await Promise.all([getDashboardState(), getAlertSettings()]);
+  const thresholdMs = settings.offlineThresholdMin * 60 * 1000;
+  const alerts: OfflineAlertItem[] = [];
+
+  for (const scr of state.screens) {
+    if (scr.status !== 'paired') continue;
+    const venue = state.venues.find((v) => v.id === scr.venueId);
+    const tz = venue?.timezone ?? 'America/Toronto';
+
+    // Only alert when the TV SHOULD be awake & serving customers
+    const shouldBeAwake = isWithinActiveHours({
+      activeHours: scr.activeHours,
+      timezone: tz,
+      now,
+    });
+    if (!shouldBeAwake) continue;
+
+    if (!scr.lastSeenAt) {
+      alerts.push({
+        screenId: scr.id,
+        screenName: scr.name,
+        venueName: venue?.name ?? 'TYM Screen',
+        minutesOffline: settings.offlineThresholdMin,
+        lastSeenAt: null,
+      });
+      continue;
+    }
+
+    const elapsedMs = now.getTime() - new Date(scr.lastSeenAt).getTime();
+    if (elapsedMs >= thresholdMs) {
+      alerts.push({
+        screenId: scr.id,
+        screenName: scr.name,
+        venueName: venue?.name ?? 'TYM Screen',
+        minutesOffline: Math.floor(elapsedMs / 60000),
+        lastSeenAt: scr.lastSeenAt,
+      });
+    }
+  }
+  return alerts;
 }
