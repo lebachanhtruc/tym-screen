@@ -37,6 +37,103 @@ textarea:focus-visible {
   padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
 }
 
+/* ============================================================================
+   DAYLIGHT MODE (Chế độ Sáng ban ngày ngoài quầy bán hàng cho Chủ Quán)
+   Applies cleanly to .tym-studio-root without breaking dark TV media bezels
+   ============================================================================ */
+html.tym-daylight {
+  color-scheme: light;
+}
+
+html.tym-daylight body {
+  background: #f6f4ef;
+  color: #111827;
+}
+
+html.tym-daylight .tym-studio-root {
+  background: #f6f4ef !important;
+  color: #111827 !important;
+}
+
+html.tym-daylight .tym-studio-root header,
+html.tym-daylight .tym-studio-root nav {
+  background: rgba(255, 255, 255, 0.94) !important;
+  border-color: rgba(17, 24, 39, 0.1) !important;
+}
+
+html.tym-daylight .tym-studio-root .bg-\[\#11151C\],
+html.tym-daylight .tym-studio-root .bg-\[\#11151C\]\/95,
+html.tym-daylight .tym-studio-root .bg-\[\#141923\] {
+  background: #ffffff !important;
+  border-color: rgba(17, 24, 39, 0.12) !important;
+  box-shadow: 0 2px 10px rgba(17, 24, 39, 0.04);
+}
+
+html.tym-daylight .tym-studio-root .bg-\[\#090B0F\],
+html.tym-daylight .tym-studio-root .bg-\[\#090B0F\]\/70 {
+  background: #f3f1eb !important;
+  border-color: rgba(17, 24, 39, 0.12) !important;
+}
+
+html.tym-daylight .tym-studio-root .text-white,
+html.tym-daylight .tym-studio-root .text-zinc-100,
+html.tym-daylight .tym-studio-root .text-zinc-200 {
+  color: #111827 !important;
+}
+
+html.tym-daylight .tym-studio-root .text-zinc-300,
+html.tym-daylight .tym-studio-root .text-zinc-400,
+html.tym-daylight .tym-studio-root .text-zinc-500 {
+  color: #4b5563 !important;
+}
+
+html.tym-daylight .tym-studio-root .text-\[\#F5DFAC\],
+html.tym-daylight .tym-studio-root .text-\[\#E8C77B\] {
+  color: #8f6314 !important;
+}
+
+html.tym-daylight .tym-studio-root .text-emerald-300,
+html.tym-daylight .tym-studio-root .text-emerald-200 {
+  color: #047857 !important;
+}
+
+html.tym-daylight .tym-studio-root .text-indigo-200,
+html.tym-daylight .tym-studio-root .text-indigo-300 {
+  color: #4338ca !important;
+}
+
+html.tym-daylight .tym-studio-root .text-amber-200,
+html.tym-daylight .tym-studio-root .text-amber-300 {
+  color: #b45309 !important;
+}
+
+html.tym-daylight .tym-studio-root .border-white\/8,
+html.tym-daylight .tym-studio-root .border-white\/10,
+html.tym-daylight .tym-studio-root .border-white\/12,
+html.tym-daylight .tym-studio-root .border-white\/15 {
+  border-color: rgba(17, 24, 39, 0.12) !important;
+}
+
+/* Preserve white text inside dark TV video frames & black badges even in Daylight Mode */
+html.tym-daylight .tym-studio-root .bg-black *,
+html.tym-daylight .tym-studio-root .bg-zinc-950 * {
+  color: inherit;
+}
+html.tym-daylight .tym-studio-root .bg-black .text-white,
+html.tym-daylight .tym-studio-root .bg-zinc-950 .text-white,
+html.tym-daylight .tym-studio-root .bg-black .text-zinc-200,
+html.tym-daylight .tym-studio-root .bg-zinc-950 .text-zinc-200 {
+  color: #ffffff !important;
+}
+html.tym-daylight .tym-studio-root .bg-black .text-\[\#E8C77B\],
+html.tym-daylight .tym-studio-root .bg-zinc-950 .text-\[\#E8C77B\] {
+  color: #f5dfac !important;
+}
+html.tym-daylight .tym-studio-root .bg-black .text-emerald-300,
+html.tym-daylight .tym-studio-root .bg-black .text-indigo-200 {
+  color: #e0e7ff !important;
+}
+
 /* Custom sleek scrollbars */
 ::-webkit-scrollbar {
   width: 6px;

@@ -29,7 +29,7 @@ export function StudioShell({
   isCloudMode: boolean;
 }) {
   const [authenticated, setAuthenticated] = useState(initialAuthenticated);
-  const [loginMode, setLoginMode] = useState<LoginMode>('admin');
+  const [loginMode, setLoginMode] = useState<LoginMode>('client');
   const [locale, setLocale] = useState<StudioLocale>('vi');
   const [passcode, setPasscode] = useState('');
   const [showPasscode, setShowPasscode] = useState(false);
@@ -41,7 +41,24 @@ export function StudioShell({
 
   useEffect(() => {
     setLocale(readStoredLocale());
+    if (typeof window !== 'undefined') {
+      const qs = new URLSearchParams(window.location.search).get('mode');
+      const saved = window.localStorage.getItem('tym_login_mode');
+      if (qs === 'admin' || saved === 'admin') {
+        setLoginMode('admin');
+      } else {
+        setLoginMode('client');
+      }
+    }
   }, []);
+
+  function switchLoginMode(mode: LoginMode) {
+    setLoginMode(mode);
+    setError(null);
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem('tym_login_mode', mode);
+    }
+  }
 
   function changeLocale(next: StudioLocale) {
     setLocale(next);
@@ -140,30 +157,12 @@ export function StudioShell({
           </div>
         </div>
 
-        {/* Mode Switcher: TYM Admin vs Client Portal */}
+        {/* Mode Switcher: Client Portal first (95% of users are restaurant owners!) */}
         <div className="mb-5 grid grid-cols-2 gap-1.5 rounded-xl border border-white/10 bg-[#090B0F] p-1">
           <button
             type="button"
-            onClick={() => {
-              setLoginMode('admin');
-              setError(null);
-            }}
-            className={`inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-semibold transition ${
-              loginMode === 'admin'
-                ? 'bg-[#D4A853]/20 text-[#F5DFAC] ring-1 ring-[#D4A853]/40'
-                : 'text-zinc-400 hover:text-zinc-200'
-            }`}
-          >
-            <KeyRound className="h-3.5 w-3.5" />
-            {t.adminTab}
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setLoginMode('client');
-              setError(null);
-            }}
-            className={`inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-semibold transition ${
+            onClick={() => switchLoginMode('client')}
+            className={`inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-bold transition ${
               loginMode === 'client'
                 ? 'bg-[#D4A853]/20 text-[#F5DFAC] ring-1 ring-[#D4A853]/40'
                 : 'text-zinc-400 hover:text-zinc-200'
@@ -171,6 +170,18 @@ export function StudioShell({
           >
             <Building2 className="h-3.5 w-3.5" />
             {t.clientTab}
+          </button>
+          <button
+            type="button"
+            onClick={() => switchLoginMode('admin')}
+            className={`inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-bold transition ${
+              loginMode === 'admin'
+                ? 'bg-[#D4A853]/20 text-[#F5DFAC] ring-1 ring-[#D4A853]/40'
+                : 'text-zinc-400 hover:text-zinc-200'
+            }`}
+          >
+            <KeyRound className="h-3.5 w-3.5" />
+            {t.adminTab}
           </button>
         </div>
 

@@ -28,6 +28,7 @@ import {
   ExternalLink,
   X,
   Moon,
+  Sun,
   Download,
   ArrowUpCircle,
   ShieldCheck,
@@ -218,6 +219,28 @@ export function StudioDashboard({
   const [venuePlanTier, setVenuePlanTier] = useState<VenuePlanTier>('pro');
   const [venueBillingStatus, setVenueBillingStatus] = useState<VenueBillingStatus>('trial');
   const [showPasswordModal, setShowPasswordModal] = useState(false);
+  const [daylightMode, setDaylightMode] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const saved = window.localStorage.getItem('tym_studio_theme') === 'light';
+    setDaylightMode(saved);
+    document.documentElement.classList.toggle('tym-daylight', saved);
+    return () => {
+      document.documentElement.classList.remove('tym-daylight');
+    };
+  }, []);
+
+  function toggleDaylightMode() {
+    setDaylightMode((prev) => {
+      const next = !prev;
+      if (typeof window !== 'undefined') {
+        window.localStorage.setItem('tym_studio_theme', next ? 'light' : 'dark');
+        document.documentElement.classList.toggle('tym-daylight', next);
+      }
+      return next;
+    });
+  }
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -783,7 +806,7 @@ export function StudioDashboard({
   ];
 
   return (
-    <div className="min-h-screen w-full overflow-x-clip bg-[#090B0F] pb-24 text-zinc-100 md:pb-10">
+    <div className="tym-studio-root min-h-screen w-full overflow-x-clip bg-[#090B0F] pb-24 text-zinc-100 md:pb-10">
       {/* Top Bar — Guaranteed single clean row on Mobile (390px) & Desktop */}
       <header className="sticky top-0 z-30 border-b border-white/8 bg-[#0B0E14]/92 backdrop-blur-md">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3.5 py-2.5 sm:px-6 sm:py-3.5">
@@ -898,6 +921,16 @@ export function StudioDashboard({
                 )}
               </button>
             )}
+
+            <button
+              type="button"
+              onClick={toggleDaylightMode}
+              title={daylightMode ? 'Chuyển sang Nền Tối' : 'Chuyển sang Nền Sáng (ban ngày)'}
+              aria-label={daylightMode ? 'Dark mode' : 'Daylight mode'}
+              className="hidden h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-[#11151C] text-zinc-300 transition hover:border-[#D4A853]/40 hover:text-[#F5DFAC] sm:flex"
+            >
+              {daylightMode ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4 text-[#E8C77B]" />}
+            </button>
 
             <button
               type="button"
@@ -1057,14 +1090,24 @@ export function StudioDashboard({
                   <span className="text-zinc-600">·</span>
                   <span>{state.playlists.length} {t.statusPlaylistCount}</span>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setShowQuickGuide(true)}
-                  className="inline-flex items-center gap-1 font-semibold text-[#E8C77B] hover:underline"
-                >
-                  <HelpCircle className="h-3.5 w-3.5" />
-                  {t.newUserGuideLink}
-                </button>
+                <div className="flex flex-wrap items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={toggleDaylightMode}
+                    className="inline-flex items-center gap-1 font-semibold text-zinc-300 hover:text-[#E8C77B] sm:hidden"
+                  >
+                    {daylightMode ? <Moon className="h-3.5 w-3.5" /> : <Sun className="h-3.5 w-3.5 text-[#D4A853]" />}
+                    {daylightMode ? 'Nền tối' : 'Nền sáng'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowQuickGuide(true)}
+                    className="inline-flex items-center gap-1 font-semibold text-[#E8C77B] hover:underline"
+                  >
+                    <HelpCircle className="h-3.5 w-3.5" />
+                    {t.newUserGuideLink}
+                  </button>
+                </div>
               </div>
 
               {/* 4 Localized Task-First Cards */}
@@ -1565,7 +1608,31 @@ export function StudioDashboard({
                             </button>
                           </div>
 
-                          {/* Collapsible Technical & Admin Settings Drawer */}
+                          {/* Friendly Help Bar for Venue Owners; Full Technical Drawer for Admin */}
+                          {!isAdmin ? (
+                            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/8 bg-[#090B0F] px-3.5 py-2.5 text-xs">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void patchScreen(
+                                    screen.id,
+                                    { requestRestart: true },
+                                    `Đã gửi lệnh khởi động lại TV ${screen.name}`
+                                  )
+                                }
+                                className="inline-flex items-center gap-1.5 font-semibold text-zinc-300 hover:text-amber-200"
+                              >
+                                <RotateCcw className="h-3.5 w-3.5 text-amber-400" />
+                                TV bị đứng hình? Bấm khởi động lại
+                              </button>
+                              <a
+                                href="/#demo"
+                                className="inline-flex items-center gap-1 font-semibold text-[#E8C77B] hover:underline"
+                              >
+                                Cần hỗ trợ? Nhắn TYM →
+                              </a>
+                            </div>
+                          ) : (
                           <div className="min-w-0 rounded-xl border border-white/8 bg-[#090B0F]">
                             <button
                               type="button"
@@ -1789,6 +1856,7 @@ export function StudioDashboard({
                               </div>
                             )}
                           </div>
+                          )}
 
                           {/* OTA App Update Banner (strict min-w-0 & line-clamp-2 — ZERO Mobile overflow!) */}
                           {isAdmin && outdated && latestRelease && (
@@ -2939,20 +3007,27 @@ export function StudioDashboard({
         </div>
       )}
 
-      {/* Flash Notice + QR Code + Scrolling Ticker Overlay Modal */}
-      {marketingScreen && (
-        <MarketingOverlayModal
-          screen={marketingScreen}
-          onClose={() => setMarketingScreen(null)}
-          onSave={async ({ flashNotice, overlayConfig }) => {
-            await patchScreen(
-              marketingScreen.id,
-              { flashNotice, overlayConfig },
-              `Đã cập nhật Thông báo / QR / Chữ chạy cho ${marketingScreen.name} (đang đồng bộ TV!)`
-            );
-          }}
-        />
-      )}
+      {/* Flash Notice + QR Code + Scrolling Ticker Overlay Modal (with real live Menu backdrop!) */}
+      {marketingScreen && (() => {
+        const pl = state.playlists.find((p) => p.id === marketingScreen.defaultPlaylistId);
+        const firstId = pl?.items.slice().sort((a, b) => a.sortOrder - b.sortOrder)[0]?.mediaId;
+        const clip = firstId ? state.mediaAssets.find((m) => m.id === firstId) ?? null : null;
+        return (
+          <MarketingOverlayModal
+            screen={marketingScreen}
+            backdropUrl={marketingScreen.lastScreenshotUrl || clip?.publicUrl || null}
+            backdropMediaType={marketingScreen.lastScreenshotUrl ? 'image' : (clip?.mediaType ?? 'image')}
+            onClose={() => setMarketingScreen(null)}
+            onSave={async ({ flashNotice, overlayConfig }) => {
+              await patchScreen(
+                marketingScreen.id,
+                { flashNotice, overlayConfig },
+                `Đã cập nhật Khuyến mãi / QR / Chữ chạy cho ${marketingScreen.name} (đang đồng bộ TV!)`
+              );
+            }}
+          />
+        );
+      })()}
 
       {/* Offline Alert Settings Modal */}
       {showAlertModal && (

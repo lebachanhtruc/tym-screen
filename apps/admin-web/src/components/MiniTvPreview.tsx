@@ -9,6 +9,7 @@ interface Props {
   screenName: string;
   orientationDeg: OrientationDeg;
   backdropUrl?: string | null;
+  backdropMediaType?: 'video' | 'image';
   flashNotice?: FlashNoticeConfig | null;
   overlayConfig?: OverlayConfig | null;
   compact?: boolean;
@@ -22,6 +23,7 @@ export function MiniTvPreview({
   screenName,
   orientationDeg,
   backdropUrl,
+  backdropMediaType = 'image',
   flashNotice,
   overlayConfig,
   compact = false,
@@ -64,14 +66,24 @@ export function MiniTvPreview({
       <div
         className={`relative overflow-hidden rounded-[18px] border-[5px] border-zinc-800 bg-black shadow-2xl ring-1 ring-white/15 ${frameSize}`}
       >
-        {/* Backdrop: real latest TV screenshot or ambient signage gradient */}
+        {/* Backdrop: real latest TV screenshot or live Menu video/image */}
         {backdropUrl ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={backdropUrl}
-            alt={`Xem trước ${screenName}`}
-            className="h-full w-full object-cover opacity-80"
-          />
+          backdropMediaType === 'video' ? (
+            <video
+              src={`${backdropUrl}#t=2.5`}
+              muted
+              playsInline
+              preload="metadata"
+              className="h-full w-full object-cover opacity-90"
+            />
+          ) : (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={backdropUrl}
+              alt={`Xem trước ${screenName}`}
+              className="h-full w-full object-cover opacity-90"
+            />
+          )
         ) : (
           <div
             className="flex h-full w-full flex-col items-center justify-center p-4 text-center"

@@ -314,7 +314,17 @@ export function QuickGuideModal({ isAdmin, locale = 'vi', onClose, onAction }: P
           ))}
         </div>
 
-        <div className="flex justify-end border-t border-white/8 pt-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/8 pt-3">
+          <a
+            href="/#demo"
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-emerald-400/35 bg-emerald-500/12 px-3.5 py-2 text-xs font-bold text-emerald-200 transition hover:bg-emerald-500/20"
+          >
+            {locale === 'fr'
+              ? 'Besoin d’aide ? Contacter TYM →'
+              : locale === 'en'
+                ? 'Need help? Message TYM Support →'
+                : 'Cần hỗ trợ trực tiếp? Nhắn TYM ngay →'}
+          </a>
           <button
             type="button"
             onClick={onClose}

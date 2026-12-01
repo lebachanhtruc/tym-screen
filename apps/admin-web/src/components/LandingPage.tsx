@@ -49,6 +49,33 @@ const LANDING_COPY = {
     showcaseTabV: 'Video Cửa Kính 9:16',
     showcaseStatus: 'Phát 100% Offline · 4K',
     showcaseQrBadge: 'QR Đếm Lượt Quét',
+    stepsBadge: 'Dễ dùng như gửi ảnh Zalo',
+    stepsTitle: 'Chỉ 3 bước đơn giản — ai cũng tự làm được',
+    stepsSub: 'Không cần rành máy tính, không cần thuê IT. Lắp trong 5 phút là bán hàng ngay.',
+    steps: [
+      {
+        num: '01',
+        title: 'Cắm TV Box hoặc mở App (2 phút)',
+        desc: 'Cắm bộ Google TV cấu hình sẵn của TYM vào TV có sẵn ngoài quán, hoặc cài app lên Smart TV và nhập mã 6 số.',
+      },
+      {
+        num: '02',
+        title: 'Chọn video & giá từ điện thoại',
+        desc: 'Mở điện thoại chọn ảnh/video món ăn để đẩy thẳng lên TV. Hết món hay giảm giá? Bật bảng thông báo nổi trong 10 giây.',
+      },
+      {
+        num: '03',
+        title: 'Tự chạy 24/7 kể cả rớt Wi-Fi',
+        desc: 'Sáng tự bật giờ mở cửa, tối tự ngủ bảo vệ TV. Dù quán mất mạng giờ cao điểm, TV vẫn chiếu mượt mà không đứng hình.',
+      },
+    ],
+    bentoOfflineWifi: 'Wi-Fi quán rớt',
+    bentoOfflineTv: 'TV vẫn chiếu 100%',
+    bentoQrMetric: '+380 lượt quét / tháng',
+    bentoQrSub: 'Đặt món · Đánh giá 5★ Google',
+    bentoAiSample: '🥐 Bánh mới ra lò · Tout frais du four — Giảm 15% sau 17h!',
+    bentoHoursOpen: 'Tự mở 10:30',
+    bentoHoursSleep: 'Tự ngủ 20:00',
     featTitle: 'Mọi thứ chủ quán cần — không cần rành kỹ thuật',
     featSub:
       'Được thiết kế cùng chủ tiệm thực tế tại Montréal & Brossard để bất kỳ ai cũng dùng được sau 3 phút.',
@@ -179,6 +206,33 @@ const LANDING_COPY = {
     showcaseTabV: 'Vitrine 9:16',
     showcaseStatus: 'Lecture Hors-Ligne · 4K',
     showcaseQrBadge: 'Suivi Scans QR',
+    stepsBadge: 'Aussi simple qu’envoyer une photo',
+    stepsTitle: '3 étapes simples — accessible à tout restaurateur',
+    stepsSub: 'Aucun ordinateur ni technicien requis. Installation en 5 minutes et diffusion immédiate.',
+    steps: [
+      {
+        num: '01',
+        title: 'Branchez le boîtier TV (2 min)',
+        desc: 'Connectez le boîtier Google TV préconfiguré TYM à votre écran existant, ou entrez simplement le code à 6 chiffres.',
+      },
+      {
+        num: '02',
+        title: 'Choisissez vos visuels sur cellulaire',
+        desc: 'Envoyez vos vidéos ou photos de plats depuis votre téléphone. Plat épuisé ? Affichez un bandeau en 10 secondes.',
+      },
+      {
+        num: '03',
+        title: 'Diffusion 24/7 même sans Wi-Fi',
+        desc: 'Allumage automatique le matin, veille nocturne automatique. Même si Internet tombe, vos menus continuent.',
+      },
+    ],
+    bentoOfflineWifi: 'Wi-Fi coupé',
+    bentoOfflineTv: 'TV diffuse à 100 %',
+    bentoQrMetric: '+380 scans / mois',
+    bentoQrSub: 'Menu en ligne · Avis Google 5★',
+    bentoAiSample: '🥐 Tout frais du four · Bánh mới ra lò — -15 % dès 17 h !',
+    bentoHoursOpen: 'Ouvert 10:30',
+    bentoHoursSleep: 'Veille 20:00',
     featTitle: 'Tout ce dont un restaurateur a besoin — sans jargon technique',
     featSub:
       'Conçu avec de vrais commerçants du Grand Montréal pour être pris en main en moins de 3 minutes.',
@@ -309,6 +363,33 @@ const LANDING_COPY = {
     showcaseTabV: '9:16 Window Reel',
     showcaseStatus: '100% Offline · 4K',
     showcaseQrBadge: 'Live QR Tracking',
+    stepsBadge: 'As easy as texting a photo',
+    stepsTitle: '3 simple steps — zero tech skills needed',
+    stepsSub: 'No laptop, no IT contractor. Plug into your existing TV and start selling in 5 minutes.',
+    steps: [
+      {
+        num: '01',
+        title: 'Plug in TV Box or App (2 min)',
+        desc: 'Plug TYM’s pre-configured Google TV box into any TV, or install our app and pair with a 6-digit code.',
+      },
+      {
+        num: '02',
+        title: 'Pick videos & promos from your phone',
+        desc: 'Push dish videos or price menus right from iPhone/Android. Sold out of an item? Flash an alert in 10 seconds.',
+      },
+      {
+        num: '03',
+        title: 'Runs 24/7 even when Wi-Fi drops',
+        desc: 'Wakes up at opening, sleeps at closing automatically. Even during a Wi-Fi outage, your TV never freezes.',
+      },
+    ],
+    bentoOfflineWifi: 'Shop Wi-Fi down',
+    bentoOfflineTv: 'TV playing 100%',
+    bentoQrMetric: '+380 scans / month',
+    bentoQrSub: 'Online order · 5★ Google Reviews',
+    bentoAiSample: '🥐 Fresh from the oven · Tout frais du four — 15% off after 5 PM!',
+    bentoHoursOpen: 'Wake 10:30',
+    bentoHoursSleep: 'Sleep 20:00',
     featTitle: 'Everything busy restaurant owners need — zero IT skills required',
     featSub:
       'Built directly with real bakery and restaurant operators so anyone can run it in under 3 minutes.',
@@ -413,8 +494,6 @@ const LANDING_COPY = {
     apkLink: 'Download TV App (.apk)',
   },
 } as const;
-
-const FEATURE_ICONS = [WifiOff, Smartphone, Sparkles, QrCode, Clock, ShieldCheck];
 
 export function LandingPage({ isAuthenticated }: { isAuthenticated: boolean }) {
   const [locale, setLocale] = useState<StudioLocale>('vi');
@@ -718,32 +797,203 @@ export function LandingPage({ isAuthenticated }: { isAuthenticated: boolean }) {
         </div>
       </section>
 
-      {/* Features Grid */}
+      {/* 3-Step How It Works Strip — Designed for Zero-Tech Restaurant Owners */}
+      <section
+        id="how-it-works"
+        className="border-t border-white/10 bg-[#0B0E14] px-4 py-14 sm:px-6 sm:py-16"
+      >
+        <div className="mx-auto max-w-6xl">
+          <div className="mx-auto max-w-2xl text-center">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#D4A853]/30 bg-[#D4A853]/10 px-3 py-1 text-[11px] font-bold text-[#F5DFAC]">
+              <CheckCircle2 className="h-3.5 w-3.5 text-[#D4A853]" />
+              {copy.stepsBadge}
+            </span>
+            <h2 className="mt-3 text-balance text-2xl font-extrabold text-white sm:text-3xl">
+              {copy.stepsTitle}
+            </h2>
+            <p className="mt-2.5 text-sm text-zinc-300 sm:text-base">{copy.stepsSub}</p>
+          </div>
+
+          <div className="mt-9 grid gap-4 md:grid-cols-3">
+            {copy.steps.map((step, idx) => {
+              const StepIcon = idx === 0 ? Tv : idx === 1 ? Smartphone : ShieldCheck;
+              return (
+                <div
+                  key={step.num}
+                  className="relative flex flex-col rounded-2xl border border-white/10 bg-gradient-to-b from-[#131823] to-[#0E121A] p-5 shadow-lg transition hover:border-[#D4A853]/40"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[#D4A853]/15 text-[#F5DFAC] ring-1 ring-[#D4A853]/35">
+                      <StepIcon className="h-5 w-5" />
+                    </span>
+                    <span className="font-mono text-2xl font-black tracking-tight text-[#D4A853]/40">
+                      {step.num}
+                    </span>
+                  </div>
+                  <h3 className="mt-4 text-base font-extrabold text-white">{step.title}</h3>
+                  <p className="mt-2 text-xs leading-relaxed text-zinc-300 sm:text-sm">
+                    {step.desc}
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* Asymmetric Editorial Bento Grid — Features */}
       <section id="features" className="border-t border-white/10 px-4 py-16 sm:px-6">
         <div className="mx-auto max-w-6xl">
           <div className="mx-auto max-w-2xl text-center">
             <h2 className="text-balance text-2xl font-extrabold text-white sm:text-3xl">
               {copy.featTitle}
             </h2>
-            <p className="mt-2.5 text-sm text-zinc-400 sm:text-base">{copy.featSub}</p>
+            <p className="mt-2.5 text-sm text-zinc-300 sm:text-base">{copy.featSub}</p>
           </div>
 
-          <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {copy.features.map((f, idx) => {
-              const Icon = FEATURE_ICONS[idx % FEATURE_ICONS.length];
-              return (
-                <div
-                  key={f.title}
-                  className="rounded-2xl border border-white/10 bg-[#11151C] p-5 transition hover:border-[#D4A853]/35"
-                >
-                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#D4A853]/15 text-[#E8C77B] ring-1 ring-[#D4A853]/30">
-                    <Icon className="h-5 w-5" />
-                  </div>
-                  <h3 className="mt-4 text-base font-bold text-white">{f.title}</h3>
-                  <p className="mt-2 text-xs leading-relaxed text-zinc-400 sm:text-sm">{f.desc}</p>
+          <div className="mt-10 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-6">
+            {/* Row 1, Left Flagship (3 cols): Offline-First Resilience + Mini Status Widget */}
+            <div className="flex flex-col justify-between rounded-3xl border border-emerald-500/25 bg-gradient-to-br from-emerald-950/35 via-[#11151C] to-[#0D1017] p-6 shadow-xl transition hover:border-emerald-400/45 sm:col-span-2 lg:col-span-3">
+              <div>
+                <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-400/30">
+                  <WifiOff className="h-5 w-5" />
                 </div>
-              );
-            })}
+                <h3 className="mt-4 text-lg font-extrabold text-white">
+                  {copy.features[0].title}
+                </h3>
+                <p className="mt-2 text-xs leading-relaxed text-zinc-300 sm:text-sm">
+                  {copy.features[0].desc}
+                </p>
+              </div>
+              <div className="mt-5 flex flex-wrap items-center gap-2 rounded-2xl border border-white/10 bg-black/45 p-3 text-xs">
+                <span className="inline-flex items-center gap-1.5 rounded-lg bg-red-500/15 px-2.5 py-1 font-semibold text-red-300 ring-1 ring-red-400/25">
+                  <WifiOff className="h-3.5 w-3.5" />
+                  {copy.bentoOfflineWifi}
+                </span>
+                <ArrowRight className="h-3.5 w-3.5 text-zinc-500" />
+                <span className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500/15 px-2.5 py-1 font-bold text-emerald-300 ring-1 ring-emerald-400/30">
+                  <span className="h-2 w-2 rounded-full bg-emerald-400" />
+                  {copy.bentoOfflineTv}
+                </span>
+              </div>
+            </div>
+
+            {/* Row 1, Right Flagship (3 cols): Real QR Scan ROI Analytics + Mini Sparkline */}
+            <div className="flex flex-col justify-between rounded-3xl border border-[#D4A853]/30 bg-gradient-to-br from-[#D4A853]/14 via-[#11151C] to-[#0D1017] p-6 shadow-xl transition hover:border-[#D4A853]/55 sm:col-span-2 lg:col-span-3">
+              <div>
+                <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#D4A853]/15 text-[#F5DFAC] ring-1 ring-[#D4A853]/35">
+                  <QrCode className="h-5 w-5" />
+                </div>
+                <h3 className="mt-4 text-lg font-extrabold text-white">
+                  {copy.features[3].title}
+                </h3>
+                <p className="mt-2 text-xs leading-relaxed text-zinc-300 sm:text-sm">
+                  {copy.features[3].desc}
+                </p>
+              </div>
+              <div className="mt-5 flex items-end justify-between gap-4 rounded-2xl border border-white/10 bg-black/45 p-3.5">
+                <div className="min-w-0">
+                  <p className="font-mono text-base font-extrabold text-[#F5DFAC]">
+                    {copy.bentoQrMetric}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-zinc-400">{copy.bentoQrSub}</p>
+                </div>
+                <div className="flex h-10 items-end gap-1.5" aria-hidden="true">
+                  {[35, 48, 42, 68, 62, 86, 100].map((pct, i) => (
+                    <span
+                      key={i}
+                      style={{ height: `${pct}%` }}
+                      className={`w-2 rounded-t-sm ${
+                        i >= 5
+                          ? 'bg-gradient-to-t from-[#B98B35] to-[#F5DFAC]'
+                          : 'bg-[#D4A853]/35'
+                      }`}
+                    />
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* Row 2, Left Compact (2 cols): 3-Tap Mobile Publishing */}
+            <div className="flex flex-col justify-between rounded-3xl border border-white/10 bg-[#11151C] p-6 transition hover:border-[#D4A853]/40 lg:col-span-2">
+              <div>
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#D4A853]/15 text-[#E8C77B] ring-1 ring-[#D4A853]/30">
+                  <Smartphone className="h-5 w-5" />
+                </div>
+                <h3 className="mt-4 text-base font-extrabold text-white">
+                  {copy.features[1].title}
+                </h3>
+                <p className="mt-2 text-xs leading-relaxed text-zinc-300 sm:text-sm">
+                  {copy.features[1].desc}
+                </p>
+              </div>
+            </div>
+
+            {/* Row 2, Right Wide (4 cols): Bilingual AI Copilot + Sample Promo Pill */}
+            <div className="flex flex-col justify-between rounded-3xl border border-white/10 bg-gradient-to-r from-[#141925] to-[#11151C] p-6 transition hover:border-[#D4A853]/40 lg:col-span-4">
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#D4A853]/15 text-[#E8C77B] ring-1 ring-[#D4A853]/30">
+                    <Sparkles className="h-5 w-5" />
+                  </div>
+                  <div className="flex items-center gap-1 text-[10px] font-bold">
+                    <span className="rounded-md bg-white/10 px-2 py-0.5 text-[#F5DFAC]">FR</span>
+                    <span className="rounded-md bg-white/10 px-2 py-0.5 text-[#F5DFAC]">VI</span>
+                    <span className="rounded-md bg-white/10 px-2 py-0.5 text-[#F5DFAC]">EN</span>
+                  </div>
+                </div>
+                <h3 className="mt-4 text-base font-extrabold text-white">
+                  {copy.features[2].title}
+                </h3>
+                <p className="mt-2 text-xs leading-relaxed text-zinc-300 sm:text-sm">
+                  {copy.features[2].desc}
+                </p>
+              </div>
+              <div className="mt-4 rounded-xl border border-[#D4A853]/25 bg-black/45 px-3.5 py-2.5 text-xs font-semibold text-[#F5DFAC]">
+                {copy.bentoAiSample}
+              </div>
+            </div>
+
+            {/* Row 3, Left Wide (4 cols): Smart Opening & Night Sleep Timeline */}
+            <div className="flex flex-col justify-between rounded-3xl border border-white/10 bg-gradient-to-r from-[#11151C] to-[#131826] p-6 transition hover:border-[#D4A853]/40 lg:col-span-4">
+              <div>
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-500/15 text-indigo-300 ring-1 ring-indigo-400/30">
+                  <Clock className="h-5 w-5" />
+                </div>
+                <h3 className="mt-4 text-base font-extrabold text-white">
+                  {copy.features[4].title}
+                </h3>
+                <p className="mt-2 text-xs leading-relaxed text-zinc-300 sm:text-sm">
+                  {copy.features[4].desc}
+                </p>
+              </div>
+              <div className="mt-4 rounded-xl border border-white/10 bg-black/45 p-3">
+                <div className="flex items-center justify-between text-[11px] font-bold">
+                  <span className="text-[#F5DFAC]">☀️ {copy.bentoHoursOpen}</span>
+                  <span className="text-indigo-300">🌙 {copy.bentoHoursSleep}</span>
+                </div>
+                <div className="mt-2 flex h-2.5 w-full overflow-hidden rounded-full bg-indigo-950/90 ring-1 ring-white/10">
+                  <div className="w-[40%] bg-indigo-900/70" />
+                  <div className="w-[43%] bg-gradient-to-r from-[#D4A853] to-[#F5DFAC]" />
+                  <div className="w-[17%] bg-indigo-900/70" />
+                </div>
+              </div>
+            </div>
+
+            {/* Row 3, Right Compact (2 cols): Telegram Instant Alerts */}
+            <div className="flex flex-col justify-between rounded-3xl border border-white/10 bg-[#11151C] p-6 transition hover:border-[#D4A853]/40 lg:col-span-2">
+              <div>
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-sky-500/15 text-sky-300 ring-1 ring-sky-400/30">
+                  <ShieldCheck className="h-5 w-5" />
+                </div>
+                <h3 className="mt-4 text-base font-extrabold text-white">
+                  {copy.features[5].title}
+                </h3>
+                <p className="mt-2 text-xs leading-relaxed text-zinc-300 sm:text-sm">
+                  {copy.features[5].desc}
+                </p>
+              </div>
+            </div>
           </div>
         </div>
       </section>

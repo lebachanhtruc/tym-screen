@@ -14,11 +14,10 @@ const DAY_LABELS: { iso: number; label: string }[] = [
   { iso: 7, label: 'CN' },
 ];
 
-const PATISSERIE_DZUNG_PRESET: ActiveHoursConfig = {
+const BAKERY_STANDARD_PRESET: ActiveHoursConfig = {
   enabled: true,
   windows: [
     { daysOfWeek: [3, 4, 5, 6, 7], startTime: '10:25', endTime: '20:05' },
-    { daysOfWeek: [1, 2], startTime: '12:00', endTime: '12:05' },
   ],
 };
 
@@ -35,14 +34,14 @@ export function ActiveHoursModal({
 }) {
   const initial: ActiveHoursConfig = screen.activeHours ?? {
     enabled: false,
-    windows: PATISSERIE_DZUNG_PRESET.windows.map((w) => ({ ...w, daysOfWeek: [...w.daysOfWeek] })),
+    windows: BAKERY_STANDARD_PRESET.windows.map((w) => ({ ...w, daysOfWeek: [...w.daysOfWeek] })),
   };
 
   const [enabled, setEnabled] = useState(initial.enabled);
   const [windows, setWindows] = useState<ActiveHoursWindow[]>(
     initial.windows.length > 0
       ? initial.windows
-      : [{ daysOfWeek: [3, 4, 5, 6, 7], startTime: '10:25', endTime: '20:05' }]
+      : [{ daysOfWeek: [1, 2, 3, 4, 5, 6, 7], startTime: '09:00', endTime: '21:00' }]
   );
   const [saving, setSaving] = useState(false);
 
@@ -75,25 +74,32 @@ export function ActiveHoursModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
-      <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-white/12 bg-[#11151C] p-6 shadow-2xl">
+    <div
+      onClick={onClose}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-white/12 bg-[#11151C] p-6 shadow-2xl"
+      >
         <div className="mb-4 flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-500/15 text-indigo-300">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-500/15 text-indigo-300">
               <Moon className="h-5 w-5" />
             </div>
             <div>
-              <h2 className="text-base font-bold text-white">
-                Lịch Ngủ Đen Màn Hình (Giảm Tải Tấm Nền)
+              <h2 className="text-base font-extrabold text-white">
+                Giờ Mở Cửa &amp; Tự Tắt TV Ban Đêm
               </h2>
               <p className="text-xs text-zinc-400">
-                {screen.name} · Múi giờ <code>{timezone}</code>
+                {screen.name} · Múi giờ {timezone}
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
+            aria-label="Đóng"
             className="rounded-lg p-1.5 text-zinc-400 hover:bg-white/10 hover:text-white"
           >
             <X className="h-5 w-5" />
@@ -101,23 +107,22 @@ export function ActiveHoursModal({
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          {/* Master switch */}
+          {/* Plain-language Master Switch */}
           <div className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#090B0F] p-4">
             <div>
               <p className="text-xs font-bold text-white">
                 {enabled
-                  ? 'Đang bật chế độ Ngủ Đen ngoài khung giờ hoạt động'
-                  : 'Đang chạy 24/7 (chưa bật ngủ đen theo giờ)'}
+                  ? 'TV tự tối màn hình khi quán đóng cửa'
+                  : 'TV đang mở liên tục 24/7'}
               </p>
-              <p className="mt-0.5 text-[11px] text-zinc-400">
-                Ngoài giờ bên dưới, TV tự dừng giải mã video 4K, phủ đen tuyền #000000 và giảm sáng
-                tối thiểu (vẫn giữ Wi-Fi để tự thức đúng giờ).
+              <p className="mt-0.5 text-[11px] leading-relaxed text-zinc-400">
+                Chọn giờ quán mở và giờ đóng cửa. Hết giờ bán, TV tự tối màn hình tiết kiệm điện và bảo vệ TV — sáng hôm sau tự sáng lại đúng giờ!
               </p>
             </div>
             <button
               type="button"
               onClick={() => setEnabled((v) => !v)}
-              className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold transition ${
+              className={`inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold transition ${
                 enabled
                   ? 'border-indigo-400/50 bg-indigo-500/20 text-indigo-200'
                   : 'border-white/15 bg-zinc-900 text-zinc-400'
@@ -128,61 +133,62 @@ export function ActiveHoursModal({
             </button>
           </div>
 
-          {/* White-Label Quick Presets */}
-          <div className="rounded-xl border border-[#D4A853]/25 bg-[#D4A853]/8 p-3.5 space-y-2 text-xs">
-            <span className="flex items-center gap-1.5 font-semibold text-[#E8C77B]">
+          {/* 1-Click Business Hour Presets */}
+          <div className="space-y-2 rounded-xl border border-[#D4A853]/25 bg-[#D4A853]/8 p-3.5 text-xs">
+            <span className="flex items-center gap-1.5 font-bold text-[#E8C77B]">
               <Sparkles className="h-3.5 w-3.5" />
-              Chọn nhanh mẫu giờ mở cửa phổ biến:
+              Chọn nhanh theo mô hình quán (bấm 1 chạm):
             </span>
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
                 onClick={() => {
                   setEnabled(true);
-                  setWindows(
-                    PATISSERIE_DZUNG_PRESET.windows.map((w) => ({
-                      ...w,
-                      daysOfWeek: [...w.daysOfWeek],
-                    }))
-                  );
+                  setWindows([
+                    { daysOfWeek: [3, 4, 5, 6, 7], startTime: '10:25', endTime: '20:05' },
+                  ]);
                 }}
                 className="rounded-lg border border-[#D4A853]/40 bg-[#11151C] px-2.5 py-1.5 text-xs font-semibold text-[#F5DFAC] hover:bg-[#D4A853]/20"
               >
-                Tiệm bánh / Quán ăn (T4–CN 10:25–20:05)
+                Tiệm bánh / Quán ăn (T4–CN · 10:25–20:05)
               </button>
               <button
                 type="button"
                 onClick={() => {
                   setEnabled(true);
-                  setWindows([{ daysOfWeek: [1, 2, 3, 4, 5, 6, 7], startTime: '07:00', endTime: '19:00' }]);
+                  setWindows([
+                    { daysOfWeek: [1, 2, 3, 4, 5, 6, 7], startTime: '07:00', endTime: '19:00' },
+                  ]);
                 }}
                 className="rounded-lg border border-white/12 bg-[#11151C] px-2.5 py-1.5 text-xs font-semibold text-zinc-200 hover:border-[#D4A853]/40"
               >
-                Café sáng (Cả tuần 07:00–19:00)
+                Café sáng (Cả tuần · 07:00–19:00)
               </button>
               <button
                 type="button"
                 onClick={() => {
                   setEnabled(true);
-                  setWindows([{ daysOfWeek: [1, 2, 3, 4, 5, 6, 7], startTime: '10:30', endTime: '22:00' }]);
+                  setWindows([
+                    { daysOfWeek: [1, 2, 3, 4, 5, 6, 7], startTime: '10:30', endTime: '22:00' },
+                  ]);
                 }}
                 className="rounded-lg border border-white/12 bg-[#11151C] px-2.5 py-1.5 text-xs font-semibold text-zinc-200 hover:border-[#D4A853]/40"
               >
-                Nhà hàng tối (Cả tuần 10:30–22:00)
+                Nhà hàng tối (Cả tuần · 10:30–22:00)
               </button>
             </div>
           </div>
 
-          {/* Windows list */}
+          {/* Opening Hours List */}
           <div className="space-y-3">
             {windows.map((w, idx) => (
               <div
                 key={idx}
-                className="rounded-xl border border-white/10 bg-[#090B0F] p-3.5 space-y-3"
+                className="space-y-3 rounded-xl border border-white/10 bg-[#090B0F] p-3.5"
               >
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-zinc-300">
-                    Khung giờ sáng màn hình #{idx + 1}
+                  <span className="text-xs font-bold text-zinc-200">
+                    Giờ mở cửa #{idx + 1}
                   </span>
                   {windows.length > 1 && (
                     <button
@@ -203,7 +209,7 @@ export function ActiveHoursModal({
                         key={d.iso}
                         type="button"
                         onClick={() => toggleDay(idx, d.iso)}
-                        className={`rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${
+                        className={`min-h-[34px] rounded-lg border px-2.5 py-1 text-xs font-bold transition ${
                           active
                             ? 'border-[#D4A853] bg-[#D4A853]/20 text-[#F5DFAC]'
                             : 'border-white/10 bg-[#11151C] text-zinc-500'
@@ -217,23 +223,23 @@ export function ActiveHoursModal({
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="mb-1 block text-[11px] text-zinc-400">Giờ bật sáng</label>
+                    <label className="mb-1 block text-xs text-zinc-400">Giờ mở cửa (TV tự sáng)</label>
                     <input
                       type="time"
                       value={w.startTime}
                       onChange={(e) => updateField(idx, 'startTime', e.target.value)}
                       required
-                      className="w-full rounded-lg border border-white/12 bg-[#11151C] px-3 py-1.5 text-xs text-white outline-none focus:border-[#D4A853]"
+                      className="min-h-[40px] w-full rounded-lg border border-white/12 bg-[#11151C] px-3 py-1.5 text-xs text-white outline-none focus:border-[#D4A853]"
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-[11px] text-zinc-400">Giờ ngủ đen</label>
+                    <label className="mb-1 block text-xs text-zinc-400">Giờ đóng cửa (TV tự tối)</label>
                     <input
                       type="time"
                       value={w.endTime}
                       onChange={(e) => updateField(idx, 'endTime', e.target.value)}
                       required
-                      className="w-full rounded-lg border border-white/12 bg-[#11151C] px-3 py-1.5 text-xs text-white outline-none focus:border-[#D4A853]"
+                      className="min-h-[40px] w-full rounded-lg border border-white/12 bg-[#11151C] px-3 py-1.5 text-xs text-white outline-none focus:border-[#D4A853]"
                     />
                   </div>
                 </div>
@@ -245,29 +251,30 @@ export function ActiveHoursModal({
               onClick={() =>
                 setWindows((prev) => [
                   ...prev,
-                  { daysOfWeek: [1, 2], startTime: '12:00', endTime: '12:05' },
+                  { daysOfWeek: [6, 7], startTime: '10:00', endTime: '21:00' },
                 ])
               }
-              className="inline-flex items-center gap-1.5 rounded-xl border border-dashed border-white/15 px-3 py-2 text-xs font-semibold text-zinc-300 hover:border-[#D4A853]/50 hover:text-[#F5DFAC]"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-dashed border-white/15 px-3.5 py-2 text-xs font-semibold text-zinc-300 hover:border-[#D4A853]/50 hover:text-[#F5DFAC]"
             >
-              <Plus className="h-3.5 w-3.5" /> Thêm khung giờ khác (VD: ngày nghỉ bật 5 phút)
+              <Plus className="h-3.5 w-3.5" />
+              Thêm khung giờ khác (ví dụ cuối tuần mở muộn hơn)
             </button>
           </div>
 
-          <div className="flex items-center justify-end gap-2.5 pt-2">
+          <div className="flex justify-end gap-2 border-t border-white/8 pt-4">
             <button
               type="button"
               onClick={onClose}
-              className="rounded-xl border border-white/12 px-4 py-2 text-xs font-semibold text-zinc-300 hover:bg-white/5"
+              className="min-h-[42px] rounded-xl border border-white/12 px-4 py-2 text-xs font-semibold text-zinc-300 hover:bg-white/5"
             >
               Hủy
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="rounded-xl bg-gradient-to-r from-[#D4A853] to-[#B98B35] px-5 py-2 text-xs font-bold text-black shadow-lg shadow-[#D4A853]/15 transition hover:brightness-110 disabled:opacity-50"
+              className="min-h-[42px] rounded-xl bg-gradient-to-r from-[#D4A853] to-[#B98B35] px-5 py-2 text-xs font-extrabold text-black hover:brightness-110 disabled:opacity-50"
             >
-              {saving ? 'Đang lưu...' : 'Lưu & Đồng Bộ Xuống TV'}
+              {saving ? 'Đang lưu...' : 'Lưu Giờ Mở Cửa'}
             </button>
           </div>
         </form>
