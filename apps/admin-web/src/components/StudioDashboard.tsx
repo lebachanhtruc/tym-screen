@@ -1118,7 +1118,7 @@ export function StudioDashboard({
                     setQuickPublishScreenId(filteredScreens[0]?.id);
                     setShowQuickPublish(true);
                   }}
-                  className="group flex min-w-0 flex-col items-start gap-1.5 rounded-2xl border border-[#D4A853]/45 bg-gradient-to-br from-[#D4A853]/18 to-[#11151C] p-3.5 text-left transition hover:border-[#D4A853] hover:brightness-110 sm:p-4"
+                  className="tym-hero-action group flex min-w-0 flex-col items-start gap-1.5 rounded-2xl border border-[#D4A853]/45 bg-gradient-to-br from-[#D4A853]/18 to-[#11151C] p-3.5 text-left transition hover:border-[#D4A853] hover:brightness-110 sm:p-4"
                 >
                   <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#D4A853] text-black shadow-md shadow-[#D4A853]/20">
                     <UploadCloud className="h-4 w-4" />
@@ -1894,7 +1894,7 @@ export function StudioDashboard({
                                 <button
                                   type="button"
                                   onClick={() => setOtaGuideScreen(screen)}
-                                  className="inline-flex min-h-[38px] shrink-0 items-center justify-center gap-1.5 rounded-xl border border-amber-400/40 bg-amber-400/15 px-3.5 py-1.5 text-xs font-bold text-amber-100 transition hover:bg-amber-400/25"
+                                  className="inline-flex min-h-[38px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#D4A853] px-3.5 py-1.5 text-xs font-extrabold text-[#090B0F] shadow-sm transition hover:bg-[#E8C77B]"
                                 >
                                   <Download className="h-3.5 w-3.5" />
                                   Cài lên v{latestRelease.versionName}

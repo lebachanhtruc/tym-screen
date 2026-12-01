@@ -64,7 +64,7 @@ export function MiniTvPreview({
   return (
     <div className="flex flex-col items-center gap-2">
       <div
-        className={`relative overflow-hidden rounded-[18px] border-[5px] border-zinc-800 bg-black shadow-2xl ring-1 ring-white/15 ${frameSize}`}
+        className={`tym-tv-stage relative overflow-hidden rounded-[18px] border-[5px] border-zinc-800 bg-black shadow-2xl ring-1 ring-white/15 ${frameSize}`}
       >
         {/* Backdrop: real latest TV screenshot or live Menu video/image */}
         {backdropUrl ? (

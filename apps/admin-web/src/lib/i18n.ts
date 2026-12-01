@@ -16,7 +16,7 @@ export function saveStoredLocale(locale: StudioLocale): void {
 
 export const STUDIO_COPY = {
   vi: {
-    loginSubtitle: 'Agency Digital Signage CMS · TYM Production',
+    loginSubtitle: 'Quản lý TV Menu · TYM Production',
     adminTab: 'TYM Admin',
     clientTab: 'Cổng Chủ Quán',
     passcodeLabel: 'Mã truy cập quản trị (Agency Passcode)',
@@ -50,7 +50,7 @@ export const STUDIO_COPY = {
     logoutBtn: 'Thoát',
     statusOnlineSummary: 'TV đang hoạt động',
     statusMediaCount: 'video & ảnh',
-    statusPlaylistCount: 'danh sách phát',
+    statusPlaylistCount: 'bộ menu',
     newUserGuideLink: 'Người mới? Xem hướng dẫn 3 phút',
     qaPublishTitle: 'Đưa Video lên TV',
     qaPublishDesc: 'Chọn video/ảnh từ máy & phát ngay không cần rành kỹ thuật',
@@ -97,7 +97,7 @@ export const STUDIO_COPY = {
     onboardingStep3: 'Ghép màn hình TV ngoài quán bằng mã 6 ký tự',
   },
   fr: {
-    loginSubtitle: 'Affichage Numérique Hors-Ligne · TYM Production',
+    loginSubtitle: 'Menus TV · TYM Production',
     adminTab: 'Admin TYM',
     clientTab: 'Portail Resto',
     passcodeLabel: 'Code d’accès Administrateur',
@@ -131,7 +131,7 @@ export const STUDIO_COPY = {
     logoutBtn: 'Déconnexion',
     statusOnlineSummary: 'TV en ligne',
     statusMediaCount: 'vidéos & affiches',
-    statusPlaylistCount: 'playlists',
+    statusPlaylistCount: 'menus TV',
     newUserGuideLink: 'Nouveau ici ? Voir le guide 3 min',
     qaPublishTitle: 'Publier sur la TV',
     qaPublishDesc: 'Choisir une vidéo ou affiche & diffuser en 1 clic',
@@ -178,7 +178,7 @@ export const STUDIO_COPY = {
     onboardingStep3: 'Jumeler votre TV avec le code à 6 caractères',
   },
   en: {
-    loginSubtitle: 'Offline-First Digital Signage · TYM Production',
+    loginSubtitle: 'TV Menu Studio · TYM Production',
     adminTab: 'TYM Admin',
     clientTab: 'Client Portal',
     passcodeLabel: 'Agency Admin Passcode',
@@ -212,7 +212,7 @@ export const STUDIO_COPY = {
     logoutBtn: 'Sign out',
     statusOnlineSummary: 'TVs online',
     statusMediaCount: 'videos & posters',
-    statusPlaylistCount: 'playlists',
+    statusPlaylistCount: 'menu loops',
     newUserGuideLink: 'First time? 3-min Quick Guide',
     qaPublishTitle: 'Push Video to TV',
     qaPublishDesc: 'Pick a video/poster from your device & publish in 1 step',

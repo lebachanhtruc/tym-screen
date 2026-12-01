@@ -264,7 +264,8 @@ export function MarketingOverlayModal({
                 }`}
               >
                 <Zap className="h-3.5 w-3.5 shrink-0" />
-                <span className="truncate">Hết món &amp; Sale</span>
+                <span className="truncate sm:hidden">Hết món</span>
+                <span className="hidden truncate sm:inline">Hết món &amp; Sale</span>
                 {flashEnabled && (
                   <span
                     className={`h-2 w-2 shrink-0 rounded-full ${
@@ -419,8 +420,8 @@ export function MarketingOverlayModal({
                       onChange={(e) => setFlashTheme(e.target.value as 'gold' | 'urgent' | 'emerald')}
                       className="min-h-[40px] rounded-xl border border-white/12 bg-[#11151C] px-3 py-2 text-xs text-white outline-none focus:border-[#D4A853]"
                     >
-                      <option value="gold">Màu Vàng (Khuyến mãi)</option>
-                      <option value="urgent">Màu Đỏ (Hết món / Khẩn)</option>
+                      <option value="gold">Màu Vàng (Sale)</option>
+                      <option value="urgent">Màu Đỏ (Hết món)</option>
                       <option value="emerald">Màu Xanh (Món mới)</option>
                     </select>
                     <select
@@ -428,19 +429,19 @@ export function MarketingOverlayModal({
                       onChange={(e) => setFlashMode(e.target.value as 'banner' | 'fullscreen')}
                       className="min-h-[40px] rounded-xl border border-white/12 bg-[#11151C] px-3 py-2 text-xs text-white outline-none focus:border-[#D4A853]"
                     >
-                      <option value="banner">Hiện dải nhỏ phía trên</option>
-                      <option value="fullscreen">Hiện lớn toàn màn hình</option>
+                      <option value="banner">Dải nhỏ phía trên</option>
+                      <option value="fullscreen">Lớn toàn màn hình</option>
                     </select>
                     <select
                       value={expireMinutes}
                       onChange={(e) => setExpireMinutes(Number(e.target.value))}
                       className="min-h-[40px] rounded-xl border border-white/12 bg-[#11151C] px-3 py-2 text-xs text-white outline-none focus:border-[#D4A853]"
                     >
-                      <option value={0}>Tự tắt: Không hẹn giờ</option>
-                      <option value={30}>Tự tắt sau 30 phút</option>
-                      <option value={60}>Tự tắt sau 1 tiếng</option>
-                      <option value={120}>Tự tắt sau 2 tiếng</option>
-                      <option value={240}>Tự tắt sau 4 tiếng</option>
+                      <option value={0}>Tự tắt: Không hẹn</option>
+                      <option value={30}>Tự tắt: 30 phút</option>
+                      <option value={60}>Tự tắt: 1 tiếng</option>
+                      <option value={120}>Tự tắt: 2 tiếng</option>
+                      <option value={240}>Tự tắt: 4 tiếng</option>
                     </select>
                   </div>
                 </div>

@@ -865,14 +865,14 @@ export function LandingPage({ isAuthenticated }: { isAuthenticated: boolean }) {
                   {copy.features[0].desc}
                 </p>
               </div>
-              <div className="mt-5 flex flex-wrap items-center gap-2 rounded-2xl border border-white/10 bg-black/45 p-3 text-xs">
-                <span className="inline-flex items-center gap-1.5 rounded-lg bg-red-500/15 px-2.5 py-1 font-semibold text-red-300 ring-1 ring-red-400/25">
-                  <WifiOff className="h-3.5 w-3.5" />
+              <div className="mt-5 flex flex-wrap items-center gap-1.5 rounded-2xl border border-white/10 bg-black/45 p-2.5 text-[11px] sm:gap-2 sm:p-3 sm:text-xs">
+                <span className="inline-flex items-center gap-1 rounded-lg bg-red-500/15 px-2 py-1 font-semibold text-red-300 ring-1 ring-red-400/25 sm:px-2.5">
+                  <WifiOff className="h-3.5 w-3.5 shrink-0" />
                   {copy.bentoOfflineWifi}
                 </span>
-                <ArrowRight className="h-3.5 w-3.5 text-zinc-500" />
-                <span className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500/15 px-2.5 py-1 font-bold text-emerald-300 ring-1 ring-emerald-400/30">
-                  <span className="h-2 w-2 rounded-full bg-emerald-400" />
+                <ArrowRight className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
+                <span className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500/15 px-2 py-1 font-bold text-emerald-300 ring-1 ring-emerald-400/30 sm:px-2.5">
+                  <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-400" />
                   {copy.bentoOfflineTv}
                 </span>
               </div>
@@ -891,9 +891,9 @@ export function LandingPage({ isAuthenticated }: { isAuthenticated: boolean }) {
                   {copy.features[3].desc}
                 </p>
               </div>
-              <div className="mt-5 flex items-end justify-between gap-4 rounded-2xl border border-white/10 bg-black/45 p-3.5">
+              <div className="mt-5 flex items-end justify-between gap-3 rounded-2xl border border-white/10 bg-black/45 p-3 sm:gap-4 sm:p-3.5">
                 <div className="min-w-0">
-                  <p className="font-mono text-base font-extrabold text-[#F5DFAC]">
+                  <p className="whitespace-nowrap font-mono text-sm font-extrabold text-[#F5DFAC] sm:text-base">
                     {copy.bentoQrMetric}
                   </p>
                   <p className="mt-0.5 text-[11px] text-zinc-400">{copy.bentoQrSub}</p>
