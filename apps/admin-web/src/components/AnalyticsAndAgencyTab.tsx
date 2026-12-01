@@ -198,7 +198,7 @@ export function AnalyticsAndAgencyTab({
       setUserPassword('');
       await onRefreshState();
       await loadReport();
-      onToast('Đã cấp tài khoản Cổng Chủ Quán thành công!');
+      onToast('Đã cấp tài khoản Cổng Khách Hàng (/studio) thành công!');
     } finally {
       setCreatingUser(false);
     }
@@ -207,7 +207,7 @@ export function AnalyticsAndAgencyTab({
   function requestDeleteUser(u: StudioUser) {
     setConfirmDialog({
       title: `Thu hồi tài khoản "${u.displayName}"?`,
-      message: `Tài khoản ${u.email} sẽ không thể đăng nhập vào Cổng Chủ Quán được nữa.`,
+      message: `Tài khoản ${u.email} sẽ không thể đăng nhập vào Cổng Khách Hàng (/studio) được nữa.`,
       confirmLabel: 'Thu hồi & Xóa',
       destructive: true,
       onConfirm: async () => {
@@ -503,10 +503,10 @@ export function AnalyticsAndAgencyTab({
                 </div>
                 <div>
                   <h3 className="text-sm font-bold text-white">
-                    Cổng Đăng Nhập Chủ Quán (Client Portal RBAC)
+                    Cổng Đăng Nhập Khách Hàng (Client Portal RBAC)
                   </h3>
                   <p className="text-xs text-zinc-400">
-                    Mỗi chủ quán đăng nhập ở tab &ldquo;Cổng Chủ Quán&rdquo; chỉ thấy &amp; sửa đúng TV của quán mình và có thể tự đổi mật khẩu.
+                    Khách hàng đăng nhập tại <code>/studio</code> — tách biệt hoàn toàn với trang Admin <code>/admin</code>, chỉ thấy &amp; sửa đúng TV của cửa hàng mình.
                   </p>
                 </div>
               </div>
@@ -519,7 +519,7 @@ export function AnalyticsAndAgencyTab({
                   type="text"
                   value={userName}
                   onChange={(e) => setUserName(e.target.value)}
-                  placeholder="Tên chủ quán (VD: Chị Dung)"
+                  placeholder="Tên chủ cửa hàng (VD: Chị Dung / Spa Kelly)"
                   required
                   className="rounded-lg border border-white/12 bg-[#11151C] px-3 py-2 text-xs text-white placeholder-zinc-500 outline-none focus:border-[#D4A853]"
                 />
@@ -527,7 +527,7 @@ export function AnalyticsAndAgencyTab({
                   type="email"
                   value={userEmail}
                   onChange={(e) => setUserEmail(e.target.value)}
-                  placeholder="Email đăng nhập (owner@quan.ca)"
+                  placeholder="Email đăng nhập (owner@store.ca)"
                   required
                   className="rounded-lg border border-white/12 bg-[#11151C] px-3 py-2 text-xs text-white placeholder-zinc-500 outline-none focus:border-[#D4A853]"
                 />
@@ -548,7 +548,7 @@ export function AnalyticsAndAgencyTab({
                 >
                   {venues.map((v) => (
                     <option key={v.id} value={v.id}>
-                      Gắn quán: {v.name}
+                      Gắn cửa hàng: {v.name}
                     </option>
                   ))}
                 </select>
@@ -558,13 +558,13 @@ export function AnalyticsAndAgencyTab({
                   className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#D4A853]/20 py-2 text-xs font-bold text-[#F5DFAC] ring-1 ring-[#D4A853]/40 hover:bg-[#D4A853]/30 disabled:opacity-50 sm:col-span-2"
                 >
                   <UserPlus className="h-3.5 w-3.5" />
-                  {creatingUser ? 'Đang tạo tài khoản...' : 'Cấp Tài Khoản Chủ Quán Mới'}
+                  {creatingUser ? 'Đang tạo tài khoản...' : 'Cấp Tài Khoản Khách Hàng Mới'}
                 </button>
               </form>
 
               {studioUsers.length === 0 ? (
                 <p className="rounded-xl border border-dashed border-white/10 py-6 text-center text-xs text-zinc-500">
-                  Chưa cấp tài khoản chủ quán nào — hiện chỉ có TYM Admin toàn quyền.
+                  Chưa cấp tài khoản khách hàng nào — hiện chỉ có TYM Admin toàn quyền.
                 </p>
               ) : (
                 <div className="space-y-2">
@@ -582,7 +582,7 @@ export function AnalyticsAndAgencyTab({
                           </p>
                           <p className="mt-0.5 flex items-center gap-1.5 text-[10px] text-emerald-300">
                             <ShieldCheck className="h-3 w-3" />
-                            {u.role === 'admin' ? 'TYM Admin' : `Chủ quán · ${v?.name ?? 'Chưa gắn quán'}`}
+                            {u.role === 'admin' ? 'TYM Admin' : `Khách hàng · ${v?.name ?? 'Chưa gắn cửa hàng'}`}
                           </p>
                         </div>
                         <button

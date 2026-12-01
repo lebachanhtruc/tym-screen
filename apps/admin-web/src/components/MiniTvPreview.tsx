@@ -194,16 +194,20 @@ export function MiniTvPreview({
       </div>
 
       {/* Venue Brand Identity + Orientation Caption */}
-      <div className="flex flex-wrap items-center justify-center gap-1.5 text-[11px] font-medium text-zinc-400">
-        {venueLogoUrl && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={venueLogoUrl}
-            alt={venueName || screenName}
-            className="h-4 w-4 rounded object-cover ring-1 ring-[#D4A853]/40"
-          />
+      <div className="flex flex-col items-center gap-0.5 text-center text-[11px] font-medium text-zinc-400">
+        {venueName && (
+          <div className="inline-flex items-center gap-1.5 font-bold text-zinc-200">
+            {venueLogoUrl && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={venueLogoUrl}
+                alt={venueName}
+                className="h-4 w-4 rounded object-cover ring-1 ring-[#D4A853]/40"
+              />
+            )}
+            <span>{venueName}</span>
+          </div>
         )}
-        {venueName && <span className="font-bold text-zinc-200">{venueName} ·</span>}
         <span>
           {copy.previewLabel} ({isPortrait ? copy.portrait : copy.landscape} · {orientationDeg}°)
         </span>

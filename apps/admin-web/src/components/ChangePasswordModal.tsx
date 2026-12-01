@@ -7,7 +7,7 @@ import type { StudioLocale } from '@/lib/i18n';
 const PW_COPY = {
   vi: {
     title: 'Đổi mật khẩu tài khoản',
-    subtitle: 'Bảo vệ tài khoản Cổng Chủ Quán của bạn bằng mật khẩu riêng (tối thiểu 8 ký tự).',
+    subtitle: 'Bảo vệ tài khoản Cổng Khách Hàng của cửa hàng bằng mật khẩu riêng (tối thiểu 8 ký tự).',
     currentLabel: 'Mật khẩu hiện tại',
     newLabel: 'Mật khẩu mới (ít nhất 8 ký tự)',
     confirmLabel: 'Nhập lại mật khẩu mới',
@@ -20,7 +20,7 @@ const PW_COPY = {
   },
   fr: {
     title: 'Changer mon mot de passe',
-    subtitle: 'Sécurisez votre Portail Resto avec un mot de passe personnel (8 caractères minimum).',
+    subtitle: 'Sécurisez votre Portail Client avec un mot de passe personnel (8 caractères minimum).',
     currentLabel: 'Mot de passe actuel',
     newLabel: 'Nouveau mot de passe (min. 8 caractères)',
     confirmLabel: 'Confirmer le nouveau mot de passe',

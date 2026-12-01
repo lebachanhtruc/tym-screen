@@ -19,16 +19,16 @@ const HOURS_COPY = {
     title: 'Giờ Mở Cửa & Tự Tắt TV Ban Đêm',
     tzPrefix: 'Múi giờ',
     closeAria: 'Đóng',
-    statusOn: 'TV tự tối màn hình khi quán đóng cửa',
+    statusOn: 'TV tự tối màn hình khi cửa hàng đóng cửa',
     statusOff: 'TV đang mở liên tục 24/7',
     statusDesc:
-      'Chọn giờ quán mở và giờ đóng cửa. Hết giờ bán, TV tự tối màn hình tiết kiệm điện và bảo vệ TV — sáng hôm sau tự sáng lại đúng giờ!',
+      'Chọn giờ cửa hàng mở và giờ đóng cửa. Hết giờ bán, TV tự tối màn hình tiết kiệm điện và bảo vệ TV — sáng hôm sau tự sáng lại đúng giờ!',
     toggleOn: 'Đang BẬT',
     toggleOff: 'Đang TẮT',
-    presetTitle: 'Chọn nhanh theo mô hình quán (bấm 1 chạm):',
-    preset1: 'Tiệm bánh / Quán ăn (T4–CN · 10:25–20:05)',
-    preset2: 'Café sáng (Cả tuần · 07:00–19:00)',
-    preset3: 'Nhà hàng tối (Cả tuần · 10:30–22:00)',
+    presetTitle: 'Chọn nhanh theo mô hình cửa hàng (bấm 1 chạm):',
+    preset1: 'Tiệm Nail / Spa / Shop (Cả tuần · 09:30–19:30)',
+    preset2: 'Tiệm bánh / Café (T4–CN · 10:25–20:05)',
+    preset3: 'Nhà hàng / Dịch vụ tối (Cả tuần · 10:30–22:00)',
     windowLabel: 'Giờ mở cửa',
     openLabel: 'Giờ mở cửa (TV tự sáng)',
     closeLabel: 'Giờ đóng cửa (TV tự tối)',
@@ -57,9 +57,9 @@ const HOURS_COPY = {
     toggleOn: 'ACTIVÉ',
     toggleOff: 'DÉSACTIVÉ',
     presetTitle: 'Modèles rapides en 1 clic :',
-    preset1: 'Boulangerie / Resto (Mer–Dim · 10:25–20:05)',
-    preset2: 'Café matin (Tous les jours · 07:00–19:00)',
-    preset3: 'Bistro soir (Tous les jours · 10:30–22:00)',
+    preset1: 'Salon / Spa / Boutique (Tous les jours · 09:30–19:30)',
+    preset2: 'Boulangerie / Café (Mer–Dim · 10:25–20:05)',
+    preset3: 'Resto / Soirée (Tous les jours · 10:30–22:00)',
     windowLabel: 'Plage horaire',
     openLabel: 'Ouverture (TV s’allume)',
     closeLabel: 'Fermeture (TV en veille)',
@@ -84,13 +84,13 @@ const HOURS_COPY = {
     statusOn: 'TV auto-sleeps after closing time',
     statusOff: 'TV plays continuously 24/7',
     statusDesc:
-      'Set your restaurant opening and closing hours once. After closing, your TV dims automatically to save power and wakes up right on schedule!',
+      'Set your store opening and closing hours once. After closing, your TV dims automatically to save power and wakes up right on schedule!',
     toggleOn: 'ON',
     toggleOff: 'OFF',
     presetTitle: '1-tap schedule presets:',
-    preset1: 'Bakery / Eatery (Wed–Sun · 10:25–20:05)',
-    preset2: 'Morning Café (Daily · 07:00–19:00)',
-    preset3: 'Dinner Restaurant (Daily · 10:30–22:00)',
+    preset1: 'Nail Salon / Spa / Retail (Daily · 09:30–19:30)',
+    preset2: 'Bakery / Café (Wed–Sun · 10:25–20:05)',
+    preset3: 'Restaurant / Late Hours (Daily · 10:30–22:00)',
     windowLabel: 'Opening Hours',
     openLabel: 'Opening time (TV wakes)',
     closeLabel: 'Closing time (TV sleeps)',
@@ -231,7 +231,7 @@ export function ActiveHoursModal({
                 onClick={() => {
                   setEnabled(true);
                   setWindows([
-                    { daysOfWeek: [3, 4, 5, 6, 7], startTime: '10:25', endTime: '20:05' },
+                    { daysOfWeek: [1, 2, 3, 4, 5, 6, 7], startTime: '09:30', endTime: '19:30' },
                   ]);
                 }}
                 className="rounded-lg border border-[#D4A853]/40 bg-[#11151C] px-2.5 py-1.5 text-xs font-semibold text-[#F5DFAC] hover:bg-[#D4A853]/20"
@@ -243,7 +243,7 @@ export function ActiveHoursModal({
                 onClick={() => {
                   setEnabled(true);
                   setWindows([
-                    { daysOfWeek: [1, 2, 3, 4, 5, 6, 7], startTime: '07:00', endTime: '19:00' },
+                    { daysOfWeek: [3, 4, 5, 6, 7], startTime: '10:25', endTime: '20:05' },
                   ]);
                 }}
                 className="rounded-lg border border-white/12 bg-[#11151C] px-2.5 py-1.5 text-xs font-semibold text-zinc-200 hover:border-[#D4A853]/40"

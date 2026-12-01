@@ -966,10 +966,10 @@ export function StudioDashboard({
                   <p className="hidden truncate text-xs text-zinc-400 sm:block">
                     TYM Screen <span className="text-[#D4A853]">Studio</span> ·{' '}
                     {locale === 'fr'
-                      ? 'Portail Resto'
+                      ? 'Portail Client'
                       : locale === 'en'
-                        ? 'Venue Portal'
-                        : 'Cổng Chủ Quán'}
+                        ? 'Client Portal'
+                        : 'Cổng Khách Hàng'}
                   </p>
                 </>
               ) : (
@@ -1167,7 +1167,7 @@ export function StudioDashboard({
                   {[
                     { done: state.mediaAssets.length > 0, label: t.onboardingStep1, go: () => setTab('media') },
                     { done: state.playlists.length > 0, label: t.onboardingStep2, go: () => setTab('playlists') },
-                    { done: state.screens.length > 0, label: t.onboardingStep3, go: () => isAdmin ? setShowPairingModal(true) : setTab('screens') },
+                    { done: state.screens.length > 0, label: isAdmin ? t.onboardingStep3 : t.onboardingStep3Client, go: () => isAdmin ? setShowPairingModal(true) : setTab('screens') },
                   ].map((step, idx) => (
                     <button
                       key={idx}
@@ -1220,13 +1220,26 @@ export function StudioDashboard({
                 </p>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() => setShowAlertModal(true)}
-              className="rounded-xl border border-red-400/40 bg-red-500/20 px-3 py-1.5 text-xs font-semibold text-red-100 hover:bg-red-500/30"
-            >
-              Cấu hình cảnh báo Telegram / Webhook
-            </button>
+            {isAdmin ? (
+              <button
+                type="button"
+                onClick={() => setShowAlertModal(true)}
+                className="rounded-xl border border-red-400/40 bg-red-500/20 px-3 py-1.5 text-xs font-semibold text-red-100 hover:bg-red-500/30"
+              >
+                Cấu hình cảnh báo Telegram / Webhook
+              </button>
+            ) : (
+              <a
+                href="/#demo"
+                className="rounded-xl border border-red-400/40 bg-red-500/20 px-3 py-1.5 text-xs font-semibold text-red-100 hover:bg-red-500/30"
+              >
+                {locale === 'fr'
+                  ? 'Besoin d’aide ? Contacter TYM →'
+                  : locale === 'en'
+                    ? 'Need help? Contact TYM →'
+                    : 'Cần hỗ trợ? Nhắn TYM ngay →'}
+              </a>
+            )}
           </div>
         )}
 
@@ -2773,7 +2786,7 @@ export function StudioDashboard({
         )}
 
         {/* ===================== TAB 5: VENUES / MULTI-TENANT & SAAS BILLING ===================== */}
-        {tab === 'venues' && (
+        {tab === 'venues' && isAdmin && (
           <section className="space-y-5">
             {/* MRR & Subscription Health Strip */}
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -3016,9 +3029,9 @@ export function StudioDashboard({
               className="rounded-2xl border border-white/10 bg-[#11151C] p-5 space-y-4 lg:col-span-5 h-fit"
             >
               <div>
-                <h3 className="text-sm font-bold text-white">Thêm Quán / Khách Hàng Mới</h3>
+                <h3 className="text-sm font-bold text-white">Thêm Cửa Hàng / Khách Hàng Mới</h3>
                 <p className="mt-0.5 text-xs text-zinc-400">
-                  Mở rộng TYM Screen cho các nhà hàng, tiệm bánh, quán trà sữa mới của TYM Production.
+                  Mở rộng TYM Screen cho cửa hàng, tiệm nail, spa, shop bán lẻ, café &amp; nhà hàng của TYM Production.
                 </p>
               </div>
               <input
@@ -3098,8 +3111,8 @@ export function StudioDashboard({
         )}
       </main>
 
-      {/* Pairing Modal */}
-      {showPairingModal && (
+      {/* Pairing Modal (Admin-only) */}
+      {showPairingModal && isAdmin && (
         <PairingModal
           venues={state.venues}
           playlists={state.playlists}
@@ -3246,8 +3259,8 @@ export function StudioDashboard({
         );
       })()}
 
-      {/* Offline Alert Settings Modal */}
-      {showAlertModal && (
+      {/* Offline Alert Settings Modal (Admin-only) */}
+      {showAlertModal && isAdmin && (
         <AlertSettingsModal
           initialSettings={
             state.alertSettings ?? {

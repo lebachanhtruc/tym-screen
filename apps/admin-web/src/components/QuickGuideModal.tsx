@@ -31,9 +31,12 @@ interface Props {
 const GUIDE_TEXT = {
   vi: {
     title: 'Hướng Dẫn Sử Dụng Nhanh (3 Phút)',
-    subtitle: 'Chọn đúng vai trò của bạn để xem các bước làm dễ hiểu nhất — không cần biết kỹ thuật.',
-    ownerTab: 'Tôi là Chủ Tiệm Ăn',
-    adminTab: 'Tôi là Admin TYM',
+    subtitleClient:
+      'Chỉ vài thao tác đơn giản ngay trên điện thoại để tự điều khiển màn hình TV cửa hàng — không cần rành kỹ thuật.',
+    subtitleAdmin:
+      'Chọn góc nhìn Khách Hàng hoặc Quy trình Admin TYM để đào tạo và triển khai cửa hàng mới.',
+    ownerTab: 'Hướng dẫn Khách Hàng',
+    adminTab: 'Quy trình Admin TYM',
     doneBtn: 'Đã hiểu, bắt đầu sử dụng',
     closeAria: 'Đóng',
     demoBadge: 'Mô phỏng trực quan 30 giây',
@@ -43,25 +46,25 @@ const GUIDE_TEXT = {
       {
         pill: '1 · Chọn ảnh/video',
         headline: 'Chạm 1: Chọn ảnh hoặc video ngay trên điện thoại',
-        sub: 'Không cần dây cáp hay máy tính — chọn thẳng từ thư viện ảnh iPhone/Android.',
-        overlayBadge: '📱 Đang đẩy Menu_Moi_4K.mp4 lên TV...',
+        sub: 'Không cần dây cáp hay máy tính — chọn thẳng bảng giá, dịch vụ hay sản phẩm từ iPhone/Android.',
+        overlayBadge: '📱 Đang đẩy Video_Quang_Cao_4K.mp4 lên TV...',
         flashTitle: null,
         flashSub: null,
         offlineBadge: null,
       },
       {
-        pill: '2 · Bật Sale / Hết món',
-        headline: 'Chạm 2: Bật bảng Giảm giá hoặc Hết món trong 10 giây',
-        sub: 'Bảng chữ sang trọng hiện nổi ngay trên menu thật, tự động tắt theo giờ bạn chọn.',
+        pill: '2 · Bật Khuyến mãi',
+        headline: 'Chạm 2: Bật bảng Giảm giá hoặc Thông báo trong 10 giây',
+        sub: 'Bảng chữ sang trọng hiện nổi ngay trên màn hình TV, tự động tắt theo giờ bạn chọn.',
         overlayBadge: null,
-        flashTitle: '🔥 GIẢM 20% GIỜ VÀNG HÔM NAY',
+        flashTitle: '🔥 GIẢM 20% ƯU ĐÃI HÔM NAY',
         flashSub: 'Áp dụng trực tiếp tại quầy đến 20:00!',
         offlineBadge: null,
       },
       {
         pill: '3 · TV chạy 24/7',
         headline: 'Chạm 3: TV tự lưu & phát mượt kể cả khi rớt Wi-Fi',
-        sub: 'Tự bật sáng giờ mở cửa, tự tối ngủ ban đêm — bạn yên tâm bán hàng không phải canh TV.',
+        sub: 'Tự bật sáng giờ mở cửa, tự tối ngủ ban đêm — bạn yên tâm phục vụ khách không phải canh TV.',
         overlayBadge: null,
         flashTitle: null,
         flashSub: null,
@@ -70,39 +73,39 @@ const GUIDE_TEXT = {
     ],
     ownerSteps: [
       {
-        title: '1. Muốn đăng video hoặc ảnh mới lên TV?',
+        title: '1. Muốn đăng video, bảng giá hoặc poster mới lên TV?',
         desc: 'Bấm nút "Đưa Video lên TV" ngay đầu trang → chọn file từ điện thoại/máy tính → bấm Đưa Lên TV Ngay. TV sẽ tự tải về bộ nhớ trong và chạy mượt ngay cả khi rớt Wi-Fi.',
         cta: 'Thử đưa Video lên TV',
         action: 'publish' as const,
       },
       {
-        title: '2. Quán đột xuất hết món hoặc muốn giảm giá hôm nay?',
-        desc: 'Bấm "Khuyến mãi & Hết món" → chọn mẫu 1 chạm hoặc gõ 1 câu tự nhiên, trợ lý AI sẽ tự viết câu song ngữ Pháp–Việt và cho bạn xem trước mặt TV.',
+        title: '2. Muốn bật khuyến mãi, thông báo hết suất/món hoặc đóng cửa sớm?',
+        desc: 'Bấm "Khuyến mãi & Thông báo" → chọn mẫu 1 chạm hoặc gõ 1 câu tự nhiên, trợ lý AI sẽ tự viết câu song ngữ Pháp–Việt và cho bạn xem trước mặt TV.',
         cta: 'Mở bảng Khuyến mãi & AI',
         action: 'notice' as const,
       },
       {
-        title: '3. Hẹn giờ tự tắt màn hình buổi tối & đổi Menu Sáng–Tối',
-        desc: 'Bấm "Giờ mở & tắt TV" để TV tự tối màn hình tiết kiệm điện sau giờ đóng cửa, hoặc vào mục "Lịch Giờ" để đặt buổi sáng chiếu Menu sáng, buổi chiều chiếu Menu chiều.',
+        title: '3. Hẹn giờ tự tắt màn hình buổi tối & đổi nội dung theo khung giờ',
+        desc: 'Bấm "Giờ mở & tắt TV" để TV tự tối màn hình tiết kiệm điện sau giờ đóng cửa, hoặc vào mục "Lịch Giờ" để tự động đổi nội dung sáng – chiều – cuối tuần.',
         cta: 'Chỉnh giờ mở / tắt TV',
         action: 'hours' as const,
       },
       {
-        title: '4. Kiểm tra xem TV ngoài quán có đang chiếu đúng không',
-        desc: 'Ở thẻ TV của quán, bấm "Chụp ảnh TV" để nhận ảnh chụp thật ngay tại quán (mất khoảng 10–60 giây) hoặc bấm "Xem thử TV" để xem trước bộ menu.',
+        title: '4. Kiểm tra xem TV tại cửa hàng có đang chiếu đúng không',
+        desc: 'Ở thẻ TV của bạn, bấm "Chụp ảnh TV" để nhận ảnh chụp thật ngay tại tiệm (mất khoảng 10–60 giây) hoặc bấm "Xem thử TV" để xem trước bộ nội dung.',
         cta: null,
         action: null,
       },
     ],
     adminSteps: [
       {
-        title: 'Bước 1 · Tạo Quán mới, gắn Logo & cấp tài khoản Chủ quán',
-        desc: 'Vào mục "Quán" để thêm nhà hàng, tải logo thương hiệu quán và chọn gói thuê bao. Sau đó vào "Báo Cáo & Agency" → "Cổng Khách Hàng" để cấp tài khoản riêng.',
-        cta: 'Mở danh sách Quán',
+        title: 'Bước 1 · Tạo Cửa Hàng mới, gắn Logo & cấp tài khoản Khách Hàng',
+        desc: 'Vào mục "Cửa Hàng" để thêm khách hàng (nhà hàng, tiệm nail, spa, shop…), tải logo và chọn gói thuê bao. Sau đó vào "Báo Cáo & Agency" cấp tài khoản đăng nhập tại /studio.',
+        cta: 'Mở danh sách Cửa Hàng',
         action: 'venues' as const,
       },
       {
-        title: 'Bước 2 · Cài App & Ghép TV ngoài quán (30 giây)',
+        title: 'Bước 2 · Cài App & Ghép TV tại cửa hàng (30 giây)',
         desc: 'Trên TV TCL / Fire TV, tải app từ link ngắn /apk → mở app lấy mã ghép 6 ký tự trên màn hình → bấm "+ Ghép TV Mới" nhập mã đó vào là xong.',
         cta: 'Ghép TV Mới ngay',
         action: 'pair' as const,
@@ -115,7 +118,7 @@ const GUIDE_TEXT = {
       },
       {
         title: 'Bước 4 · Bật Cảnh báo Telegram chống TV rớt mạng',
-        desc: 'Bấm biểu tượng chuông 🔔 trên thanh công cụ để nhập Telegram Bot. Nếu TV ngoài quán mất mạng trong giờ mở cửa, điện thoại bạn sẽ nhận tin nhắn ngay.',
+        desc: 'Bấm biểu tượng chuông 🔔 trên thanh công cụ để nhập Telegram Bot. Nếu TV khách hàng mất mạng trong giờ mở cửa, điện thoại bạn sẽ nhận tin nhắn ngay.',
         cta: 'Cấu hình cảnh báo ngay',
         action: 'alerts' as const,
       },
@@ -123,9 +126,12 @@ const GUIDE_TEXT = {
   },
   fr: {
     title: 'Guide de démarrage rapide (3 min)',
-    subtitle: 'Choisissez votre rôle pour voir les étapes simples — aucune connaissance technique requise.',
-    ownerTab: 'Je suis Restaurateur',
-    adminTab: 'Je suis Admin TYM',
+    subtitleClient:
+      'Quelques gestes simples depuis votre cellulaire pour piloter vos écrans TV — aucune connaissance technique requise.',
+    subtitleAdmin:
+      'Basculez entre le Guide Client et le Guide Admin TYM pour former et installer vos nouveaux commerces.',
+    ownerTab: 'Guide Client',
+    adminTab: 'Guide Admin TYM',
     doneBtn: 'Compris, commencer',
     closeAria: 'Fermer',
     demoBadge: 'Aperçu animé · 3 clics',
@@ -136,17 +142,17 @@ const GUIDE_TEXT = {
         pill: '1 · Choisir média',
         headline: 'Clic 1 : Choisissez une photo ou vidéo depuis votre cellulaire',
         sub: 'Sans câble ni ordinateur — directement depuis votre iPhone ou Android.',
-        overlayBadge: '📱 Envoi de Menu_Nouveau_4K.mp4 vers la TV...',
+        overlayBadge: '📱 Envoi de Promo_4K.mp4 vers la TV...',
         flashTitle: null,
         flashSub: null,
         offlineBadge: null,
       },
       {
-        pill: '2 · Promo / Rupture',
-        headline: 'Clic 2 : Affichez un rabais ou plat épuisé en 10 secondes',
-        sub: 'Un bandeau élégant s’affiche par-dessus votre menu et s’efface automatiquement.',
+        pill: '2 · Promo / Annonce',
+        headline: 'Clic 2 : Affichez un rabais ou avis rapide en 10 secondes',
+        sub: 'Un bandeau élégant s’affiche sur l’écran et s’efface automatiquement.',
         overlayBadge: null,
-        flashTitle: '🔥 RABAIS -20 % HEURE DORÉE',
+        flashTitle: '🔥 RABAIS -20 % AUJOURD’HUI',
         flashSub: 'Valide directement au comptoir jusqu’à 20 h !',
         offlineBadge: null,
       },
@@ -162,25 +168,25 @@ const GUIDE_TEXT = {
     ],
     ownerSteps: [
       {
-        title: '1. Publier une nouvelle vidéo ou affiche sur la TV',
-        desc: 'Cliquez sur « Publier sur la TV » en haut → choisissez le fichier depuis votre cellulaire ou ordinateur → cliquez Publier maintenant. La TV télécharge et lit hors-ligne même sans Wi-Fi.',
+        title: '1. Publier une nouvelle vidéo, grille tarifaire ou affiche sur la TV',
+        desc: 'Cliquez sur « Publier sur la TV » en haut → choisissez le fichier depuis votre cellulaire ou ordinateur → cliquez Publier maintenant. La TV diffuse hors-ligne même sans Wi-Fi.',
         cta: 'Publier sur la TV',
         action: 'publish' as const,
       },
       {
-        title: '2. Plat épuisé ou promotion flash aujourd’hui ?',
-        desc: 'Ouvrez « Promos & Rupture » → utilisez un modèle 1 clic ou écrivez 1 phrase : l’IA rédige l’annonce bilingue FR–VI avec aperçu en direct.',
+        title: '2. Promotion du jour, complet ou fermeture exceptionnelle ?',
+        desc: 'Ouvrez « Promos & Annonces » → utilisez un modèle 1 clic ou écrivez 1 phrase : l’IA rédige l’annonce bilingue avec aperçu TV en direct.',
         cta: 'Ouvrir Promos & IA',
         action: 'notice' as const,
       },
       {
         title: '3. Programmer les heures d’ouverture et la veille nocturne',
-        desc: 'Configurez vos heures d’ouverture une seule fois pour économiser l’énergie la nuit, ou utilisez « Horaires » pour alterner menu midi et menu soir.',
+        desc: 'Configurez vos heures d’ouverture une seule fois pour économiser l’énergie la nuit, ou utilisez « Horaires » pour alterner vos visuels selon le moment.',
         cta: 'Régler les heures',
         action: 'hours' as const,
       },
       {
-        title: '4. Vérifier ce que la TV affiche réellement en salle',
+        title: '4. Vérifier ce que votre TV affiche réellement sur place',
         desc: 'Sur la carte de votre TV, cliquez sur « Capturer TV » pour recevoir une photo en direct (10–60 s) ou « Aperçu TV » pour simuler la boucle.',
         cta: null,
         action: null,
@@ -188,9 +194,9 @@ const GUIDE_TEXT = {
     ],
     adminSteps: [
       {
-        title: 'Étape 1 · Créer un resto, logo & portail gérant',
-        desc: 'Créez le commerce dans « Restos » avec son logo et forfait mensuel, puis créez son accès Portail Resto dans « Rapports & Agence ».',
-        cta: 'Ouvrir Restos',
+        title: 'Étape 1 · Créer un commerce, logo & accès Client (/studio)',
+        desc: 'Ajoutez l’établissement dans « Commerces » (salon, boutique, café, resto…) avec son logo et forfait, puis créez son accès dans « Rapports & Agence ».',
+        cta: 'Ouvrir Commerces',
         action: 'venues' as const,
       },
       {
@@ -215,9 +221,12 @@ const GUIDE_TEXT = {
   },
   en: {
     title: '3-Minute Quick Start Guide',
-    subtitle: 'Pick your role for the simplest step-by-step walkthrough — zero IT skills needed.',
-    ownerTab: 'I’m a Restaurant Owner',
-    adminTab: 'I’m a TYM Admin',
+    subtitleClient:
+      'Control your storefront TV right from your phone in just a few taps — zero tech skills required.',
+    subtitleAdmin:
+      'Switch between the Client Guide and TYM Admin SOP when training or onboarding new locations.',
+    ownerTab: 'Client Guide',
+    adminTab: 'TYM Admin SOP',
     doneBtn: 'Got it, let’s start',
     closeAria: 'Close',
     demoBadge: '30-sec Interactive Demo',
@@ -226,20 +235,20 @@ const GUIDE_TEXT = {
     demoFrames: [
       {
         pill: '1 · Pick File',
-        headline: 'Tap 1: Pick a dish photo or video straight from your phone',
+        headline: 'Tap 1: Pick a promo photo or video straight from your phone',
         sub: 'No cables or laptop needed — upload directly from iPhone or Android.',
-        overlayBadge: '📱 Pushing New_Menu_4K.mp4 to TV...',
+        overlayBadge: '📱 Pushing Store_Promo_4K.mp4 to TV...',
         flashTitle: null,
         flashSub: null,
         offlineBadge: null,
       },
       {
         pill: '2 · Flash Promo',
-        headline: 'Tap 2: Flash a Sold-Out or 20% Off banner in 10 seconds',
-        sub: 'Floats cleanly over your live menu and auto-hides when your promo ends.',
+        headline: 'Tap 2: Flash a 20% Off or Notice banner in 10 seconds',
+        sub: 'Floats cleanly over your live display and auto-hides when your promo ends.',
         overlayBadge: null,
-        flashTitle: '🔥 20% OFF GOLDEN HOUR SPECIAL',
-        flashSub: 'Valid at the counter until 8:00 PM today!',
+        flashTitle: '🔥 20% OFF TODAY’S SPECIAL',
+        flashSub: 'Valid at the front desk until 8:00 PM today!',
         offlineBadge: null,
       },
       {
@@ -254,35 +263,35 @@ const GUIDE_TEXT = {
     ],
     ownerSteps: [
       {
-        title: '1. Push a new video or poster to your TV',
+        title: '1. Push a new video, price list, or poster to your TV',
         desc: 'Tap “Push Video to TV” at the top → select a file from your phone or laptop → tap Publish Now. Your TV caches it locally and keeps playing even without Wi-Fi.',
         cta: 'Try Push Video to TV',
         action: 'publish' as const,
       },
       {
-        title: '2. Sold out of a dish or running a today-only special?',
-        desc: 'Tap “Promos & Sold-Out” → pick a 1-tap preset or type one casual sentence, and AI drafts bilingual copy with a live TV preview.',
+        title: '2. Running a flash promo, fully booked, or closing early?',
+        desc: 'Tap “Promos & Alerts” → pick a 1-tap preset or type one casual sentence, and AI drafts bilingual copy with a live TV preview.',
         cta: 'Open Promos & AI',
         action: 'notice' as const,
       },
       {
-        title: '3. Auto-sleep at closing & swap Lunch / Dinner menus',
-        desc: 'Set Opening & Sleep Hours once so your TV rests overnight, or use “Hours” to switch menu loops by time of day.',
+        title: '3. Auto-sleep at closing & schedule time-based loops',
+        desc: 'Set Opening & Sleep Hours once so your TV rests overnight, or use “Hours” to swap visuals by time of day or weekend.',
         cta: 'Edit Opening Hours',
         action: 'hours' as const,
       },
       {
-        title: '4. Verify what’s live on your dining-room TV',
-        desc: 'Tap “Snap TV” on your screen card to get a live capture (10–60s) or “Preview TV” to inspect the menu loop.',
+        title: '4. Verify what’s live on your in-store TV',
+        desc: 'Tap “Snap TV” on your screen card to get a live capture (10–60s) or “Preview TV” to inspect the active loop.',
         cta: null,
         action: null,
       },
     ],
     adminSteps: [
       {
-        title: 'Step 1 · Create Venue, Logo & Client Portal Account',
-        desc: 'Add the restaurant, upload its brand logo and monthly plan in “Venues”, then issue an isolated Client Portal login inside “Reports & Agency”.',
-        cta: 'Open Venues',
+        title: 'Step 1 · Create Location, Logo & Client Login (/studio)',
+        desc: 'Add the store (salon, spa, boutique, restaurant…), upload its logo and monthly plan in “Locations”, then issue a Client Portal login inside “Reports & Agency”.',
+        cta: 'Open Locations',
         action: 'venues' as const,
       },
       {
@@ -326,18 +335,21 @@ export function QuickGuideModal({ isAdmin, locale = 'vi', onClose, onAction }: P
   const [demoStep, setDemoStep] = useState(0);
   const [demoPlaying, setDemoPlaying] = useState(true);
 
+  // Strict security & UX isolation: non-admin clients can NEVER view Admin SOPs
+  const activeView: 'owner' | 'admin' = isAdmin ? roleView : 'owner';
+
   const text = GUIDE_TEXT[locale];
-  const steps = roleView === 'owner' ? text.ownerSteps : text.adminSteps;
-  const icons = roleView === 'owner' ? OWNER_ICONS : ADMIN_ICONS;
+  const steps = activeView === 'owner' ? text.ownerSteps : text.adminSteps;
+  const icons = activeView === 'owner' ? OWNER_ICONS : ADMIN_ICONS;
   const activeFrame = text.demoFrames[demoStep];
 
   useEffect(() => {
-    if (!demoPlaying || roleView !== 'owner') return;
+    if (!demoPlaying || activeView !== 'owner') return;
     const id = window.setInterval(() => {
       setDemoStep((prev) => (prev + 1) % 3);
     }, 3600);
     return () => window.clearInterval(id);
-  }, [demoPlaying, roleView]);
+  }, [demoPlaying, activeView]);
 
   return (
     <div
@@ -355,7 +367,9 @@ export function QuickGuideModal({ isAdmin, locale = 'vi', onClose, onAction }: P
             </div>
             <div>
               <h2 className="text-base font-extrabold text-white">{text.title}</h2>
-              <p className="text-xs text-zinc-400">{text.subtitle}</p>
+              <p className="text-xs text-zinc-400">
+                {isAdmin ? text.subtitleAdmin : text.subtitleClient}
+              </p>
             </div>
           </div>
           <button
@@ -368,36 +382,38 @@ export function QuickGuideModal({ isAdmin, locale = 'vi', onClose, onAction }: P
           </button>
         </div>
 
-        {/* Role Switcher */}
-        <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-white/10 bg-[#090B0F] p-1">
-          <button
-            type="button"
-            onClick={() => setRoleView('owner')}
-            className={`inline-flex min-h-[42px] items-center justify-center gap-2 rounded-lg px-2 text-xs font-bold transition ${
-              roleView === 'owner'
-                ? 'bg-[#D4A853]/20 text-[#F5DFAC] ring-1 ring-[#D4A853]/40'
-                : 'text-zinc-400 hover:text-white'
-            }`}
-          >
-            <Building2 className="h-4 w-4 shrink-0" />
-            <span className="truncate">{text.ownerTab}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setRoleView('admin')}
-            className={`inline-flex min-h-[42px] items-center justify-center gap-2 rounded-lg px-2 text-xs font-bold transition ${
-              roleView === 'admin'
-                ? 'bg-[#D4A853]/20 text-[#F5DFAC] ring-1 ring-[#D4A853]/40'
-                : 'text-zinc-400 hover:text-white'
-            }`}
-          >
-            <ShieldCheck className="h-4 w-4 shrink-0" />
-            <span className="truncate">{text.adminTab}</span>
-          </button>
-        </div>
+        {/* Role Switcher — Strictly visible ONLY to TYM Admin */}
+        {isAdmin && (
+          <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-white/10 bg-[#090B0F] p-1">
+            <button
+              type="button"
+              onClick={() => setRoleView('owner')}
+              className={`inline-flex min-h-[42px] items-center justify-center gap-2 rounded-lg px-2 text-xs font-bold transition ${
+                activeView === 'owner'
+                  ? 'bg-[#D4A853]/20 text-[#F5DFAC] ring-1 ring-[#D4A853]/40'
+                  : 'text-zinc-400 hover:text-white'
+              }`}
+            >
+              <Building2 className="h-4 w-4 shrink-0" />
+              <span className="truncate">{text.ownerTab}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setRoleView('admin')}
+              className={`inline-flex min-h-[42px] items-center justify-center gap-2 rounded-lg px-2 text-xs font-bold transition ${
+                activeView === 'admin'
+                  ? 'bg-[#D4A853]/20 text-[#F5DFAC] ring-1 ring-[#D4A853]/40'
+                  : 'text-zinc-400 hover:text-white'
+              }`}
+            >
+              <ShieldCheck className="h-4 w-4 shrink-0" />
+              <span className="truncate">{text.adminTab}</span>
+            </button>
+          </div>
+        )}
 
-        {/* Interactive Animated 30-Second Visual Walkthrough (Owner View) */}
-        {roleView === 'owner' && (
+        {/* Interactive Animated 30-Second Visual Walkthrough (Client View) */}
+        {activeView === 'owner' && (
           <div className="space-y-3 rounded-2xl border border-[#D4A853]/30 bg-[#090B0F] p-3.5 sm:p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#F5DFAC]">
@@ -415,12 +431,12 @@ export function QuickGuideModal({ isAdmin, locale = 'vi', onClose, onAction }: P
             </div>
 
             <div className="grid items-center gap-3.5 sm:grid-cols-12">
-              {/* Glowing Simulated TV showing real Menu + live step transitions */}
+              {/* Glowing Simulated TV showing real Display + live step transitions */}
               <div className="tym-tv-stage relative aspect-video overflow-hidden rounded-xl border-[4px] border-zinc-800 bg-black shadow-xl ring-1 ring-white/15 sm:col-span-6">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src="/showcase-menu-16x9.jpg"
-                  alt="TV Menu Walkthrough"
+                  alt="TV Display Walkthrough"
                   className="h-full w-full object-cover opacity-90"
                 />
 

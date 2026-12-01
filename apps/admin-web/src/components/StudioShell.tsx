@@ -7,7 +7,6 @@ import {
   ArrowRight,
   Mail,
   KeyRound,
-  Building2,
   Eye,
   EyeOff,
 } from 'lucide-react';
@@ -19,17 +18,16 @@ import {
 } from '@/lib/i18n';
 import { StudioDashboard } from './StudioDashboard';
 
-type LoginMode = 'admin' | 'client';
-
 export function StudioShell({
+  portalMode = 'client',
   initialAuthenticated,
   isCloudMode,
 }: {
+  portalMode?: 'client' | 'admin';
   initialAuthenticated: boolean;
   isCloudMode: boolean;
 }) {
   const [authenticated, setAuthenticated] = useState(initialAuthenticated);
-  const [loginMode, setLoginMode] = useState<LoginMode>('client');
   const [locale, setLocale] = useState<StudioLocale>('vi');
   const [passcode, setPasscode] = useState('');
   const [showPasscode, setShowPasscode] = useState(false);
@@ -41,24 +39,7 @@ export function StudioShell({
 
   useEffect(() => {
     setLocale(readStoredLocale());
-    if (typeof window !== 'undefined') {
-      const qs = new URLSearchParams(window.location.search).get('mode');
-      const saved = window.localStorage.getItem('tym_login_mode');
-      if (qs === 'admin' || saved === 'admin') {
-        setLoginMode('admin');
-      } else {
-        setLoginMode('client');
-      }
-    }
   }, []);
-
-  function switchLoginMode(mode: LoginMode) {
-    setLoginMode(mode);
-    setError(null);
-    if (typeof window !== 'undefined') {
-      window.localStorage.setItem('tym_login_mode', mode);
-    }
-  }
 
   function changeLocale(next: StudioLocale) {
     setLocale(next);
@@ -66,6 +47,7 @@ export function StudioShell({
   }
 
   const t = STUDIO_COPY[locale];
+  const isAdminPortal = portalMode === 'admin';
 
   async function handleLogin(e: React.FormEvent, overrideCode?: string) {
     e.preventDefault();
@@ -73,9 +55,9 @@ export function StudioShell({
     setError(null);
     try {
       const payload =
-        loginMode === 'client' && !overrideCode
-          ? { email: email.trim(), password }
-          : { passcode: overrideCode ?? passcode };
+        isAdminPortal || overrideCode
+          ? { passcode: overrideCode ?? passcode }
+          : { email: email.trim(), password };
 
       const res = await fetch('/api/auth', {
         method: 'POST',
@@ -84,12 +66,25 @@ export function StudioShell({
       });
       const data = (await res.json()) as { ok?: boolean; error?: string };
       if (!res.ok) {
-        setError(data.error || 'Đăng nhập thất bại');
+        setError(
+          data.error ||
+            (locale === 'fr'
+              ? 'Échec de la connexion.'
+              : locale === 'en'
+                ? 'Sign-in failed.'
+                : 'Đăng nhập thất bại.')
+        );
         return;
       }
       setAuthenticated(true);
     } catch {
-      setError('Không thể kết nối máy chủ.');
+      setError(
+        locale === 'fr'
+          ? 'Impossible de joindre le serveur.'
+          : locale === 'en'
+            ? 'Unable to reach server.'
+            : 'Không thể kết nối máy chủ.'
+      );
     } finally {
       setLoading(false);
     }
@@ -129,9 +124,14 @@ export function StudioShell({
             />
             <div>
               <h1 className="text-xl font-extrabold tracking-tight text-white">
-                TYM Screen <span className="text-[#D4A853]">Studio</span>
+                TYM Screen{' '}
+                <span className="text-[#D4A853]">
+                  {isAdminPortal ? 'Admin' : 'Studio'}
+                </span>
               </h1>
-              <p className="text-xs text-zinc-400">{t.loginSubtitle}</p>
+              <p className="text-xs text-zinc-400">
+                {isAdminPortal ? t.adminLoginSubtitle : t.loginSubtitle}
+              </p>
             </div>
           </div>
 
@@ -157,36 +157,16 @@ export function StudioShell({
           </div>
         </div>
 
-        {/* Mode Switcher: Client Portal first (95% of users are restaurant owners!) */}
-        <div className="mb-5 grid grid-cols-2 gap-1.5 rounded-xl border border-white/10 bg-[#090B0F] p-1">
-          <button
-            type="button"
-            onClick={() => switchLoginMode('client')}
-            className={`inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-bold transition ${
-              loginMode === 'client'
-                ? 'bg-[#D4A853]/20 text-[#F5DFAC] ring-1 ring-[#D4A853]/40'
-                : 'text-zinc-400 hover:text-zinc-200'
-            }`}
-          >
-            <Building2 className="h-3.5 w-3.5" />
-            {t.clientTab}
-          </button>
-          <button
-            type="button"
-            onClick={() => switchLoginMode('admin')}
-            className={`inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-bold transition ${
-              loginMode === 'admin'
-                ? 'bg-[#D4A853]/20 text-[#F5DFAC] ring-1 ring-[#D4A853]/40'
-                : 'text-zinc-400 hover:text-zinc-200'
-            }`}
-          >
-            <KeyRound className="h-3.5 w-3.5" />
-            {t.adminTab}
-          </button>
-        </div>
+        {/* Dedicated Portal Badge (Strict separation — Client Portal never shows Admin UI!) */}
+        {isAdminPortal && (
+          <div className="mb-5 flex items-center gap-2 rounded-xl border border-[#D4A853]/30 bg-[#D4A853]/10 px-3.5 py-2.5 text-xs font-bold text-[#F5DFAC]">
+            <KeyRound className="h-4 w-4 shrink-0 text-[#D4A853]" />
+            <span>{t.adminPortalBadge}</span>
+          </div>
+        )}
 
         <form onSubmit={handleLogin} className="space-y-4">
-          {loginMode === 'admin' ? (
+          {isAdminPortal ? (
             <div>
               <label
                 htmlFor="passcode"
@@ -232,8 +212,9 @@ export function StudioShell({
                     type="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="owner@restaurant.ca"
+                    placeholder="hello@yourstore.ca"
                     required
+                    autoFocus
                     className="w-full rounded-xl border border-white/12 bg-[#090B0F] py-3 pl-10 pr-4 text-sm text-white placeholder-zinc-500 outline-none transition focus:border-[#D4A853]/70 focus:ring-2 focus:ring-[#D4A853]/20"
                   />
                 </div>
@@ -280,16 +261,16 @@ export function StudioShell({
             type="submit"
             disabled={
               loading ||
-              (loginMode === 'admin' ? !passcode.trim() : !email.trim() || !password)
+              (isAdminPortal ? !passcode.trim() : !email.trim() || !password)
             }
             className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#D4A853] to-[#B98B35] px-4 py-3 text-sm font-bold text-black shadow-lg shadow-[#D4A853]/20 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {loading ? t.loggingIn : t.loginBtn}
+            {loading ? t.loggingIn : isAdminPortal ? t.adminLoginBtn : t.loginBtn}
             <ArrowRight className="h-4 w-4" />
           </button>
         </form>
 
-        {!isCloudMode && loginMode === 'admin' && (
+        {!isCloudMode && isAdminPortal && (
           <div className="mt-5 rounded-xl border border-[#D4A853]/25 bg-[#D4A853]/8 p-3.5">
             <div className="flex items-start justify-between gap-3">
               <div className="text-xs text-zinc-300">
