@@ -81,6 +81,7 @@ import {
 } from '@/lib/app-release';
 import { isWithinActiveHours, resolveActivePlaylist } from '@/lib/schedule-evaluator';
 import { STUDIO_COPY, type StudioLocale } from '@/lib/i18n';
+import { STUDIO_TIPS } from '@/lib/tooltips';
 import { PairingModal } from './PairingModal';
 import { MediaUploadPanel } from './MediaUploadPanel';
 import { ActiveHoursModal } from './ActiveHoursModal';
@@ -92,6 +93,7 @@ import { ScheduleTimeline24h } from './ScheduleTimeline24h';
 import { QuickPublishModal } from './QuickPublishModal';
 import { QuickGuideModal } from './QuickGuideModal';
 import { ChangePasswordModal } from './ChangePasswordModal';
+import { StudioTooltipLayer } from './StudioTooltipLayer';
 
 type TabKey = 'screens' | 'media' | 'playlists' | 'schedules' | 'venues' | 'analytics';
 
@@ -165,6 +167,7 @@ export function StudioDashboard({
   onChangeLocale?: (next: StudioLocale) => void;
 }) {
   const t = STUDIO_COPY[locale];
+  const tips = STUDIO_TIPS[locale];
   const [tab, setTab] = useState<TabKey>('screens');
   const [state, setState] = useState<DashboardStateResponse | null>(null);
   const [selectedVenueFilter, setSelectedVenueFilter] = useState<string>('all');
@@ -881,20 +884,22 @@ export function StudioDashboard({
     key: TabKey;
     label: string;
     mobileLabel: string;
+    tip: string;
     icon: React.ReactNode;
     badge?: number;
   }[] = [
-    { key: 'screens', label: t.tabScreens, mobileLabel: t.mobileTabScreens, icon: <Tv className="h-4 w-4" />, badge: state.screens.length },
-    { key: 'media', label: t.tabMedia, mobileLabel: t.mobileTabMedia, icon: <Film className="h-4 w-4" />, badge: state.mediaAssets.length },
-    { key: 'playlists', label: t.tabPlaylists, mobileLabel: t.mobileTabPlaylists, icon: <ListVideo className="h-4 w-4" />, badge: state.playlists.length },
-    { key: 'schedules', label: t.tabSchedules, mobileLabel: t.mobileTabSchedules, icon: <CalendarClock className="h-4 w-4" />, badge: state.schedules.length },
+    { key: 'screens', label: t.tabScreens, mobileLabel: t.mobileTabScreens, tip: tips.tabScreens, icon: <Tv className="h-4 w-4" />, badge: state.screens.length },
+    { key: 'media', label: t.tabMedia, mobileLabel: t.mobileTabMedia, tip: tips.tabMedia, icon: <Film className="h-4 w-4" />, badge: state.mediaAssets.length },
+    { key: 'playlists', label: t.tabPlaylists, mobileLabel: t.mobileTabPlaylists, tip: tips.tabPlaylists, icon: <ListVideo className="h-4 w-4" />, badge: state.playlists.length },
+    { key: 'schedules', label: t.tabSchedules, mobileLabel: t.mobileTabSchedules, tip: tips.tabSchedules, icon: <CalendarClock className="h-4 w-4" />, badge: state.schedules.length },
     ...(isAdmin
-      ? [{ key: 'venues' as TabKey, label: t.tabVenues, mobileLabel: t.mobileTabVenues, icon: <Store className="h-4 w-4" />, badge: state.venues.length }]
+      ? [{ key: 'venues' as TabKey, label: t.tabVenues, mobileLabel: t.mobileTabVenues, tip: tips.tabVenues, icon: <Store className="h-4 w-4" />, badge: state.venues.length }]
       : []),
     {
       key: 'analytics',
       label: isAdmin ? t.tabAnalyticsAdmin : t.tabAnalytics,
       mobileLabel: t.mobileTabAnalytics,
+      tip: isAdmin ? tips.tabAnalyticsAdmin : tips.tabAnalytics,
       icon: <BarChart3 className="h-4 w-4" />,
     },
   ];
@@ -907,19 +912,14 @@ export function StudioDashboard({
 
   return (
     <div className="tym-studio-root min-h-screen w-full overflow-x-clip bg-[#090B0F] pb-24 text-zinc-100 md:pb-10">
+      <StudioTooltipLayer />
       {/* Top Bar — Guaranteed single clean row on Mobile (390px) & Desktop */}
       <header className="sticky top-0 z-30 border-b border-white/8 bg-[#0B0E14]/92 backdrop-blur-md">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3.5 py-2.5 sm:px-6 sm:py-3.5">
           <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
             {activeBrandVenue ? (
               <label
-                title={
-                  locale === 'fr'
-                    ? 'Changer le logo du restaurant'
-                    : locale === 'en'
-                      ? 'Upload restaurant logo'
-                      : 'Bấm để tải / đổi logo quán'
-                }
+                data-tip={tips.brandLogoUpload}
                 className="group relative flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-xl border border-[#D4A853]/45 bg-gradient-to-br from-[#1C1810] to-[#0D1017] shadow-md shadow-[#D4A853]/15 transition hover:border-[#D4A853] sm:h-11 sm:w-11"
               >
                 <input
@@ -990,7 +990,8 @@ export function StudioDashboard({
             <button
               type="button"
               onClick={() => setShowQuickGuide(true)}
-              title={t.guideBtn}
+              data-tip={tips.guideBtn}
+              aria-label={t.guideBtn}
               className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#D4A853]/35 bg-[#D4A853]/10 px-2.5 py-1.5 text-xs font-bold text-[#F5DFAC] transition hover:bg-[#D4A853]/20 sm:px-3"
             >
               <HelpCircle className="h-4 w-4 shrink-0" />
@@ -1001,7 +1002,8 @@ export function StudioDashboard({
               <button
                 type="button"
                 onClick={() => setShowPasswordModal(true)}
-                title={t.changePasswordBtn}
+                data-tip={tips.changePasswordBtn}
+                aria-label={t.changePasswordBtn}
                 className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-[#11151C] text-zinc-300 transition hover:border-[#D4A853]/40 hover:text-[#F5DFAC] sm:h-10 sm:w-10"
               >
                 <KeyRound className="h-4 w-4" />
@@ -1010,6 +1012,7 @@ export function StudioDashboard({
 
             {onChangeLocale && (
               <div
+                data-tip={tips.localeSwitch}
                 className="inline-flex rounded-xl border border-white/10 bg-[#11151C] p-0.5 text-[10px] font-bold sm:text-[11px]"
                 role="group"
                 aria-label="Language"
@@ -1035,7 +1038,8 @@ export function StudioDashboard({
               <select
                 value={selectedVenueFilter}
                 onChange={(e) => setSelectedVenueFilter(e.target.value)}
-                aria-label="Lọc theo quán"
+                data-tip={tips.venueFilter}
+                aria-label={t.allVenues}
                 className="hidden min-h-[38px] max-w-[190px] rounded-xl border border-white/12 bg-[#11151C] px-3 py-1.5 text-xs font-medium text-zinc-200 outline-none focus:border-[#D4A853] md:block"
               >
                 <option value="all">{t.allVenues} ({state.venues.length})</option>
@@ -1051,6 +1055,7 @@ export function StudioDashboard({
               <button
                 type="button"
                 onClick={() => setShowPairingModal(true)}
+                data-tip={tips.pairTvBtn}
                 className="hidden min-h-[38px] items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#D4A853] to-[#B98B35] px-3.5 py-2 text-xs font-bold text-black shadow-lg shadow-[#D4A853]/15 transition hover:brightness-110 sm:inline-flex"
               >
                 <Plus className="h-4 w-4" />
@@ -1062,7 +1067,8 @@ export function StudioDashboard({
               <button
                 type="button"
                 onClick={() => setShowAlertModal(true)}
-                title="Cài đặt cảnh báo TV rớt mạng"
+                data-tip={tips.alertsBtn}
+                aria-label={tips.alertsBtn}
                 className={`relative flex h-9 w-9 items-center justify-center rounded-xl border transition sm:h-10 sm:w-10 ${
                   (state.offlineAlerts?.length ?? 0) > 0
                     ? 'border-red-500/45 bg-red-500/15 text-red-300 hover:bg-red-500/25'
@@ -1081,7 +1087,7 @@ export function StudioDashboard({
             <button
               type="button"
               onClick={toggleDaylightMode}
-              title={daylightMode ? 'Chuyển sang Nền Tối' : 'Chuyển sang Nền Sáng (ban ngày)'}
+              data-tip={daylightMode ? tips.daylightToggleDark : tips.daylightToggleLight}
               aria-label={daylightMode ? 'Dark mode' : 'Daylight mode'}
               className="hidden h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-[#11151C] text-zinc-300 transition hover:border-[#D4A853]/40 hover:text-[#F5DFAC] sm:flex"
             >
@@ -1091,7 +1097,8 @@ export function StudioDashboard({
             <button
               type="button"
               onClick={() => void fetchState()}
-              title="Làm mới trạng thái"
+              data-tip={tips.refreshBtn}
+              aria-label={tips.refreshBtn}
               className="hidden h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-[#11151C] text-zinc-300 transition hover:border-white/25 hover:text-white sm:flex"
             >
               <RefreshCw className="h-4 w-4" />
@@ -1100,7 +1107,8 @@ export function StudioDashboard({
             <button
               type="button"
               onClick={() => void onLogout()}
-              title="Đăng xuất"
+              data-tip={tips.logoutBtn}
+              aria-label={t.logoutBtn}
               className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-[#11151C] text-zinc-300 transition hover:border-red-500/40 hover:text-red-300 sm:h-10 sm:w-10"
             >
               <LogOut className="h-4 w-4" />
@@ -1115,6 +1123,7 @@ export function StudioDashboard({
               key={item.key}
               type="button"
               onClick={() => setTab(item.key)}
+              data-tip={item.tip}
               className={`inline-flex min-h-[40px] shrink-0 items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
                 tab === item.key
                   ? 'bg-[#D4A853]/15 text-[#F5DFAC] ring-1 ring-[#D4A853]/40'
@@ -1293,6 +1302,7 @@ export function StudioDashboard({
               <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
                 <button
                   type="button"
+                  data-tip={tips.qaPublish}
                   onClick={() => {
                     setQuickPublishScreenId(filteredScreens[0]?.id);
                     setShowQuickPublish(true);
@@ -1312,6 +1322,7 @@ export function StudioDashboard({
 
                 <button
                   type="button"
+                  data-tip={tips.qaPromo}
                   onClick={() => {
                     const target = filteredScreens[0];
                     if (target) setMarketingScreen(target);
@@ -1333,6 +1344,7 @@ export function StudioDashboard({
                 {isAdmin ? (
                   <button
                     type="button"
+                    data-tip={tips.qaPair}
                     onClick={() => setShowPairingModal(true)}
                     className="group flex min-w-0 flex-col items-start gap-1.5 rounded-2xl border border-white/10 bg-[#11151C] p-3.5 text-left transition hover:border-emerald-400/50 sm:p-4"
                   >
@@ -1349,6 +1361,7 @@ export function StudioDashboard({
                 ) : (
                   <button
                     type="button"
+                    data-tip={tips.qaHours}
                     onClick={() => {
                       const target = filteredScreens[0];
                       if (target) setActiveHoursScreen(target);
@@ -1370,6 +1383,7 @@ export function StudioDashboard({
 
                 <button
                   type="button"
+                  data-tip={tips.qaGuide}
                   onClick={() => setShowQuickGuide(true)}
                   className="group flex min-w-0 flex-col items-start gap-1.5 rounded-2xl border border-white/10 bg-[#11151C] p-3.5 text-left transition hover:border-sky-400/50 sm:p-4"
                 >
@@ -1621,6 +1635,7 @@ export function StudioDashboard({
                                   `Đã gửi lệnh chụp ảnh thật trên ${screen.name} (chờ 10–60 giây)...`
                                 )
                               }
+                              data-tip={tips.tvSnap}
                               className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-white/12 bg-[#090B0F] px-2.5 py-2 text-xs font-semibold text-zinc-200 transition hover:border-[#D4A853]/50 hover:text-[#F5DFAC]"
                             >
                               <Camera className="h-3.5 w-3.5 shrink-0 text-[#D4A853]" />
@@ -1631,6 +1646,7 @@ export function StudioDashboard({
 
                             <Link
                               href={`/tv-preview?screenId=${screen.id}`}
+                              data-tip={tips.tvPreview}
                               className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-[#D4A853]/40 bg-[#D4A853]/12 px-2.5 py-2 text-xs font-semibold text-[#F5DFAC] transition hover:bg-[#D4A853]/25"
                             >
                               <Play className="h-3.5 w-3.5 shrink-0" />
@@ -1647,6 +1663,7 @@ export function StudioDashboard({
                                 </span>
                                 <button
                                   type="button"
+                                  data-tip={tips.tvAiVision}
                                   onClick={() => void handleRunVisionAudit(screen)}
                                   disabled={auditingVisionScreenId === screen.id}
                                   className="inline-flex items-center gap-1 rounded-lg border border-[#D4A853]/40 bg-[#D4A853]/15 px-2.5 py-1 text-[11px] font-bold text-[#F5DFAC] hover:bg-[#D4A853]/25 disabled:opacity-50"
@@ -1686,6 +1703,7 @@ export function StudioDashboard({
                             </div>
                             <button
                               type="button"
+                              data-tip={tips.tvChangeVideo}
                               onClick={() => {
                                 setQuickPublishScreenId(screen.id);
                                 setShowQuickPublish(true);
@@ -1704,11 +1722,12 @@ export function StudioDashboard({
                             </label>
                             <select
                               value={screen.defaultPlaylistId ?? ''}
+                              data-tip={tips.tvPlaylistSelect}
                               onChange={(e) =>
                                 void patchScreen(
                                   screen.id,
                                   { defaultPlaylistId: e.target.value || null },
-                                  `Đã đổi danh sách phát cho ${screen.name}`
+                                  `Đã đổi bộ nội dung cho ${screen.name}`
                                 )
                               }
                               aria-label={t.tvNowPlayingLabel}
@@ -1732,6 +1751,7 @@ export function StudioDashboard({
                           <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                             <button
                               type="button"
+                              data-tip={tips.tvPromoQr}
                               onClick={() => setMarketingScreen(screen)}
                               className={`inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition ${
                                 screen.flashNotice?.enabled ||
@@ -1747,6 +1767,7 @@ export function StudioDashboard({
 
                             <button
                               type="button"
+                              data-tip={tips.tvActiveHours}
                               onClick={() => setActiveHoursScreen(screen)}
                               className={`inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
                                 screen.activeHours?.enabled
@@ -1760,6 +1781,7 @@ export function StudioDashboard({
 
                             <button
                               type="button"
+                              data-tip={tips.tvMuteToggle}
                               onClick={() =>
                                 void patchScreen(
                                   screen.id,
@@ -1792,6 +1814,7 @@ export function StudioDashboard({
                             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/8 bg-[#090B0F] px-3.5 py-2.5 text-xs">
                               <button
                                 type="button"
+                                data-tip={tips.tvRestartFriendly}
                                 onClick={() =>
                                   void patchScreen(
                                     screen.id,
@@ -1806,6 +1829,7 @@ export function StudioDashboard({
                               </button>
                               <a
                                 href="/#demo"
+                                data-tip={tips.tvSupportCta}
                                 className="inline-flex items-center gap-1 font-semibold text-[#E8C77B] hover:underline"
                               >
                                 Cần hỗ trợ? Nhắn TYM →
@@ -1815,6 +1839,7 @@ export function StudioDashboard({
                           <div className="min-w-0 rounded-xl border border-white/8 bg-[#090B0F]">
                             <button
                               type="button"
+                              data-tip={tips.tvAdvancedToggle}
                               onClick={() =>
                                 setExpandedAdvanced((prev) => ({
                                   ...prev,
@@ -1869,6 +1894,7 @@ export function StudioDashboard({
                                         <button
                                           key={deg}
                                           type="button"
+                                          data-tip={tips.tvOrientation}
                                           onClick={() =>
                                             void patchScreen(
                                               screen.id,
@@ -1887,6 +1913,7 @@ export function StudioDashboard({
                                       ))}
                                     <button
                                       type="button"
+                                      data-tip={screen.scaleMode === 'fill' ? tips.tvScaleFit : tips.tvScaleFill}
                                       onClick={() =>
                                         void patchScreen(
                                           screen.id,
@@ -1923,6 +1950,7 @@ export function StudioDashboard({
                                       <button
                                         key={pct}
                                         type="button"
+                                        data-tip={tips.tvVolumePct}
                                         onClick={() =>
                                           void patchScreen(
                                             screen.id,
@@ -1947,6 +1975,7 @@ export function StudioDashboard({
                                   {isAdmin && (
                                     <button
                                       type="button"
+                                      data-tip={tips.tvPixelShift}
                                       onClick={() =>
                                         void patchScreen(
                                           screen.id,
@@ -1969,6 +1998,7 @@ export function StudioDashboard({
 
                                   <button
                                     type="button"
+                                    data-tip={tips.tvRestartFriendly}
                                     onClick={() =>
                                       void patchScreen(
                                         screen.id,
@@ -1984,6 +2014,7 @@ export function StudioDashboard({
 
                                   <button
                                     type="button"
+                                    data-tip={tips.refreshBtn}
                                     onClick={() =>
                                       void patchScreen(
                                         screen.id,
@@ -2001,6 +2032,7 @@ export function StudioDashboard({
                                     <>
                                       <button
                                         type="button"
+                                        data-tip={tips.tvTags}
                                         onClick={() =>
                                           setEditingTagsScreen({
                                             id: screen.id,
@@ -2015,6 +2047,7 @@ export function StudioDashboard({
                                       </button>
                                       <button
                                         type="button"
+                                        data-tip={tips.tvRename}
                                         onClick={() => setRenamingScreen({ id: screen.id, name: screen.name })}
                                         className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-white/12 bg-[#11151C] px-3 py-1.5 font-semibold text-zinc-300 hover:text-white"
                                       >
@@ -2023,6 +2056,7 @@ export function StudioDashboard({
                                       </button>
                                       <button
                                         type="button"
+                                        data-tip={tips.tvUnpair}
                                         onClick={() => void handleDeleteScreen(screen)}
                                         className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-red-500/25 bg-red-500/10 px-3 py-1.5 font-semibold text-red-300 hover:bg-red-500/20"
                                       >
@@ -2144,6 +2178,7 @@ export function StudioDashboard({
                 >
                   <div
                     onClick={() => setPreviewAsset(asset)}
+                    data-tip={tips.mediaPreview}
                     className="relative aspect-[4/3] cursor-pointer overflow-hidden bg-zinc-950"
                   >
                     {asset.mediaType === 'video' ? (
@@ -2185,6 +2220,7 @@ export function StudioDashboard({
                     <div className="flex items-center justify-between gap-2">
                       <button
                         type="button"
+                        data-tip={tips.mediaPushTv}
                         onClick={() => {
                           setQuickPublishScreenId(filteredScreens[0]?.id ?? state.screens[0]?.id);
                           setQuickPublishMediaId(asset.id);
@@ -2197,8 +2233,9 @@ export function StudioDashboard({
                       </button>
                       <button
                         type="button"
+                        data-tip={tips.mediaDelete}
+                        aria-label={tips.mediaDelete}
                         onClick={() => void handleDeleteMedia(asset.id)}
-                        title="Xóa file"
                         className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-xl border border-white/10 text-zinc-400 transition hover:border-red-500/40 hover:bg-red-500/15 hover:text-red-400"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
@@ -2218,7 +2255,7 @@ export function StudioDashboard({
             <div className="space-y-4 lg:col-span-4">
               <div className="rounded-2xl border border-white/10 bg-[#11151C] p-4">
                 <h3 className="mb-3 text-xs font-bold uppercase tracking-wider text-zinc-400">
-                  Danh Sách Playlist ({state.playlists.length})
+                  Danh Sách Bộ Nội Dung ({state.playlists.length})
                 </h3>
                 <div className="space-y-2">
                   {state.playlists.map((pl) => (
@@ -2251,13 +2288,13 @@ export function StudioDashboard({
                 className="rounded-2xl border border-white/10 bg-[#11151C] p-4 space-y-3"
               >
                 <h4 className="text-xs font-bold uppercase tracking-wider text-[#E8C77B]">
-                  + Tạo Playlist Mới
+                  + Tạo Bộ Nội Dung Mới
                 </h4>
                 <input
                   type="text"
                   value={newPlaylistName}
                   onChange={(e) => setNewPlaylistName(e.target.value)}
-                  placeholder="VD: Menu Sáng Bánh Mì + Cà Phê"
+                  placeholder="VD: Bảng Giá Dịch Vụ / Bộ Khuyến Mãi Cuối Tuần"
                   required
                   className="w-full rounded-xl border border-white/12 bg-[#090B0F] px-3 py-2 text-xs text-white placeholder-zinc-500 outline-none focus:border-[#D4A853]"
                 />
@@ -2270,9 +2307,10 @@ export function StudioDashboard({
                 />
                 <button
                   type="submit"
+                  data-tip={tips.playlistCreate}
                   className="w-full rounded-xl bg-[#D4A853]/20 py-2 text-xs font-bold text-[#F5DFAC] ring-1 ring-[#D4A853]/40 transition hover:bg-[#D4A853]/30"
                 >
-                  Tạo Playlist
+                  Tạo Bộ Nội Dung
                 </button>
               </form>
             </div>
@@ -2293,7 +2331,7 @@ export function StudioDashboard({
                         <button
                           type="button"
                           onClick={() => void handleDeletePlaylist(activePlaylist)}
-                          title="Xóa Playlist này"
+                          data-tip={tips.playlistDelete}
                           className="inline-flex items-center gap-1 rounded-xl border border-white/12 bg-[#090B0F] px-3 py-2 text-xs font-semibold text-zinc-400 transition hover:border-red-500/40 hover:text-red-400"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
@@ -2303,6 +2341,7 @@ export function StudioDashboard({
                           type="button"
                           onClick={() => void handleSavePlaylist()}
                           disabled={savingPlaylist}
+                          data-tip={tips.playlistSavePush}
                           className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#D4A853] to-[#B98B35] px-4 py-2 text-xs font-bold text-black shadow-lg shadow-[#D4A853]/15 transition hover:brightness-110 disabled:opacity-50"
                         >
                           <Save className="h-4 w-4" />
@@ -2314,12 +2353,13 @@ export function StudioDashboard({
                     {isPlaylistDirty && (
                       <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-400/40 bg-amber-500/12 px-3.5 py-2.5 text-xs text-amber-200">
                         <span className="font-semibold">
-                          Bạn có thay đổi chưa lưu trong Playlist này — bấm &ldquo;Lưu &amp; Đẩy Lên TV&rdquo; để đồng bộ xuống quán.
+                          Bạn có thay đổi chưa lưu trong Bộ Nội Dung này — bấm &ldquo;Lưu &amp; Đẩy Lên TV&rdquo; để đồng bộ xuống màn hình.
                         </span>
                         <button
                           type="button"
                           onClick={() => void handleSavePlaylist()}
                           disabled={savingPlaylist}
+                          data-tip={tips.playlistSavePush}
                           className="rounded-lg bg-[#D4A853] px-3 py-1 text-xs font-bold text-black hover:bg-[#E8C77B]"
                         >
                           Lưu ngay
@@ -2329,7 +2369,7 @@ export function StudioDashboard({
 
                     {draftItems.length === 0 ? (
                       <p className="rounded-xl border border-dashed border-white/12 py-8 text-center text-xs text-zinc-400">
-                        Playlist đang trống — bấm &ldquo;+ Thêm&rdquo; ở kho Media phía dưới.
+                        Bộ Nội Dung đang trống — bấm &ldquo;+ Thêm&rdquo; ở Kho Video phía dưới.
                       </p>
                     ) : (
                       <div className="space-y-2">
@@ -2354,7 +2394,7 @@ export function StudioDashboard({
                             >
                               <div className="flex min-w-0 items-center gap-3">
                                 <span
-                                  title="Kéo thả để đổi thứ tự phát"
+                                  data-tip={tips.playlistDragHandle}
                                   className="cursor-grab text-zinc-500 hover:text-[#D4A853] active:cursor-grabbing"
                                 >
                                   <GripVertical className="h-4 w-4" />
@@ -2393,7 +2433,10 @@ export function StudioDashboard({
                               </div>
 
                               <div className="flex items-center gap-2">
-                                <label className="flex items-center gap-1 text-[11px] text-zinc-400">
+                                <label
+                                  data-tip={tips.playlistDuration}
+                                  className="flex items-center gap-1 text-[11px] text-zinc-400"
+                                >
                                   <Clock className="h-3 w-3" />
                                   <input
                                     type="number"
@@ -2414,6 +2457,8 @@ export function StudioDashboard({
                                 </label>
                                 <button
                                   type="button"
+                                  data-tip={tips.playlistMoveUp}
+                                  aria-label={tips.playlistMoveUp}
                                   onClick={() => moveDraftItem(idx, -1)}
                                   disabled={idx === 0}
                                   className="rounded-lg border border-white/10 p-1.5 text-zinc-400 hover:text-white disabled:opacity-30"
@@ -2422,6 +2467,8 @@ export function StudioDashboard({
                                 </button>
                                 <button
                                   type="button"
+                                  data-tip={tips.playlistMoveDown}
+                                  aria-label={tips.playlistMoveDown}
                                   onClick={() => moveDraftItem(idx, 1)}
                                   disabled={idx === draftItems.length - 1}
                                   className="rounded-lg border border-white/10 p-1.5 text-zinc-400 hover:text-white disabled:opacity-30"
@@ -2430,6 +2477,8 @@ export function StudioDashboard({
                                 </button>
                                 <button
                                   type="button"
+                                  data-tip={tips.playlistRemoveClip}
+                                  aria-label={tips.playlistRemoveClip}
                                   onClick={() =>
                                     setDraftItems((prev) => prev.filter((_, i) => i !== idx))
                                   }
@@ -2448,13 +2497,14 @@ export function StudioDashboard({
                   {/* Quick-add from library */}
                   <div className="rounded-2xl border border-white/10 bg-[#11151C] p-5">
                     <h4 className="mb-3 text-xs font-bold uppercase tracking-wider text-zinc-400">
-                      Thêm Clip Từ Thư Viện Vào Playlist Này
+                      Thêm Video / Ảnh Từ Kho Vào Bộ Nội Dung Này
                     </h4>
                     <div className="grid gap-2 sm:grid-cols-2">
                       {state.mediaAssets.map((m) => (
                         <button
                           key={m.id}
                           type="button"
+                          data-tip={tips.playlistAddClip}
                           onClick={() =>
                             setDraftItems((prev) => [
                               ...prev,
@@ -2589,6 +2639,7 @@ export function StudioDashboard({
                         <button
                           key={d.iso}
                           type="button"
+                          data-tip={tips.scheduleDay}
                           onClick={() =>
                             setSchedDays((prev) =>
                               active ? prev.filter((x) => x !== d.iso) : [...prev, d.iso].sort()
@@ -2715,6 +2766,7 @@ export function StudioDashboard({
                       <button
                         key={preset.label}
                         type="button"
+                        data-tip={tips.schedulePreset}
                         onClick={() => {
                           setSchedName(preset.label);
                           setSchedDays(preset.days);
@@ -2771,6 +2823,8 @@ export function StudioDashboard({
                       </div>
                       <button
                         type="button"
+                        data-tip={tips.scheduleDelete}
+                        aria-label={tips.scheduleDelete}
                         onClick={() => void handleDeleteSchedule(sc.id)}
                         className="rounded-xl border border-white/10 p-2 text-zinc-400 transition hover:border-red-500/40 hover:text-red-400"
                       >
@@ -2851,7 +2905,7 @@ export function StudioDashboard({
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <div className="flex min-w-0 items-start gap-3">
                           <label
-                            title="Tải / đổi logo thương hiệu quán"
+                            data-tip={tips.venueLogo}
                             className="group relative flex h-12 w-12 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-xl border border-[#D4A853]/35 bg-gradient-to-br from-[#1C1810] to-[#0D1017] transition hover:border-[#D4A853]"
                           >
                             <input
@@ -2922,7 +2976,8 @@ export function StudioDashboard({
                                 logoUrl: venue.logoUrl ?? '',
                               })
                             }
-                            title="Chỉnh sửa thông tin quán"
+                            data-tip={tips.venueEdit}
+                            aria-label={tips.venueEdit}
                             className="rounded-xl border border-white/10 bg-[#090B0F] p-2 text-zinc-400 hover:border-white/25 hover:text-white"
                           >
                             <Pencil className="h-3.5 w-3.5" />
@@ -2930,7 +2985,8 @@ export function StudioDashboard({
                           <button
                             type="button"
                             onClick={() => void handleDeleteVenue(venue)}
-                            title="Xóa quán"
+                            data-tip={tips.venueDelete}
+                            aria-label={tips.venueDelete}
                             className="rounded-xl border border-white/10 bg-[#090B0F] p-2 text-zinc-500 hover:border-red-500/40 hover:text-red-400"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
@@ -2942,6 +2998,7 @@ export function StudioDashboard({
                         <div className="flex flex-wrap items-center gap-2">
                           <select
                             aria-label="Hạng gói cước"
+                            data-tip={tips.venuePlan}
                             value={plan}
                             onChange={(e) => {
                               const nextPlan = e.target.value as VenuePlanTier;
@@ -2966,6 +3023,7 @@ export function StudioDashboard({
 
                           <button
                             type="button"
+                            data-tip={tips.venueStripe}
                             onClick={() => void handleStartStripeCheckout(venue)}
                             className="inline-flex items-center gap-1.5 rounded-lg border border-[#D4A853]/35 bg-[#D4A853]/12 px-2.5 py-1.5 text-xs font-semibold text-[#F5DFAC] hover:bg-[#D4A853]/25"
                           >
@@ -2977,6 +3035,7 @@ export function StudioDashboard({
                         {status === 'suspended' ? (
                           <button
                             type="button"
+                            data-tip={tips.venueReactivate}
                             onClick={() =>
                               void handleUpdateVenueBilling(
                                 venue,
@@ -2992,6 +3051,7 @@ export function StudioDashboard({
                         ) : (
                           <button
                             type="button"
+                            data-tip={tips.venueSuspend}
                             onClick={() =>
                               setConfirmDialog({
                                 title: `Tạm ngưng dịch vụ quán "${venue.name}"?`,

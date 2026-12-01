@@ -155,6 +155,20 @@ html.tym-daylight .tym-studio-root .bg-black .text-indigo-200 {
   color: #e0e7ff !important;
 }
 
+/* Keep floating hover tooltips razor-sharp obsidian in both Dark & Daylight Mode */
+html.tym-daylight .tym-studio-root .tym-tooltip-bubble {
+  background: rgba(17, 24, 39, 0.96) !important;
+  color: #f9fafb !important;
+  border-color: rgba(212, 168, 83, 0.65) !important;
+}
+html.tym-daylight .tym-studio-root .tym-tooltip-bubble * {
+  color: #f9fafb !important;
+}
+html.tym-daylight .tym-studio-root .tym-tooltip-arrow {
+  background: #111827 !important;
+  border-color: rgba(212, 168, 83, 0.65) !important;
+}
+
 /* Custom sleek scrollbars */
 ::-webkit-scrollbar {
   width: 6px;

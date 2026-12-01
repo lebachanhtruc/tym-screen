@@ -23,6 +23,7 @@ import type {
   Venue,
 } from '@/lib/types';
 import type { StudioLocale } from '@/lib/i18n';
+import { STUDIO_TIPS } from '@/lib/tooltips';
 import { ConfirmModal, type ConfirmDialogState } from './ConfirmModal';
 
 interface Props {
@@ -113,6 +114,7 @@ export function AnalyticsAndAgencyTab({
   onToast,
 }: Props) {
   const copy = REPORT_COPY[locale];
+  const tips = STUDIO_TIPS[locale];
   const [days, setDays] = useState<number>(30);
   const [report, setReport] = useState<ProofOfPlayReport | null>(null);
   const [loadingReport, setLoadingReport] = useState(true);
@@ -278,14 +280,16 @@ export function AnalyticsAndAgencyTab({
             <button
               type="button"
               onClick={() => void loadReport()}
+              data-tip={tips.refreshBtn}
+              aria-label={tips.refreshBtn}
               className="rounded-lg border border-white/12 bg-[#090B0F] p-1.5 text-zinc-400 hover:text-white"
-              title="Refresh"
             >
               <RefreshCw className={`h-4 w-4 ${loadingReport ? 'animate-spin' : ''}`} />
             </button>
             <button
               type="button"
               onClick={() => window.print()}
+              data-tip={tips.analyticsPrint}
               className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-[#090B0F] px-3 py-1.5 text-xs font-semibold text-zinc-200 hover:border-[#D4A853]/50 hover:text-[#F5DFAC]"
             >
               <Printer className="h-3.5 w-3.5" />
@@ -293,6 +297,7 @@ export function AnalyticsAndAgencyTab({
             </button>
             <a
               href={csvUrl}
+              data-tip={tips.analyticsCsv}
               className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#D4A853] to-[#B98B35] px-3.5 py-1.5 text-xs font-bold text-black hover:brightness-110"
             >
               <Download className="h-3.5 w-3.5" />
@@ -588,7 +593,8 @@ export function AnalyticsAndAgencyTab({
                         <button
                           type="button"
                           onClick={() => requestDeleteUser(u)}
-                          title="Thu hồi tài khoản"
+                          data-tip={tips.analyticsRevokeUser}
+                          aria-label={tips.analyticsRevokeUser}
                           className="rounded-lg border border-white/10 p-1.5 text-zinc-500 hover:border-red-500/40 hover:text-red-400"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
