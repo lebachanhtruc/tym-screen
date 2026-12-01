@@ -4,7 +4,6 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
   ArrowRight,
-  BarChart3,
   CheckCircle2,
   Clock,
   Cpu,
@@ -43,16 +42,20 @@ const LANDING_COPY = {
     caseTitle: 'Pâtisserie Dzung — TV Menu Board & Cửa Kính 9:16',
     caseDesc:
       'Tự động bật giờ mở cửa, tự ngủ tiết kiệm điện ban đêm, hiển thị video món ăn AI độ nét cao và cập nhật thông báo hết món ngay từ điện thoại chủ tiệm.',
-    caseMetric1Label: 'Độ ổn định phát offline',
-    caseMetric2Label: 'Thời gian đổi video từ ĐT',
-    caseMetric3Label: 'Hỗ trợ ngôn ngữ Studio',
-    featTitle: 'Mọi thứ chủ nhà hàng & quán ăn cần — không cần rành kỹ thuật',
+    caseMetric1Label: 'Độ ổn định offline',
+    caseMetric2Label: 'Đổi video từ ĐT',
+    caseMetric3Label: 'Ngôn ngữ FR·VI·EN',
+    showcaseTabH: 'Menu TV Ngang 16:9',
+    showcaseTabV: 'Video Cửa Kính 9:16',
+    showcaseStatus: 'Phát 100% Offline · 4K',
+    showcaseQrBadge: 'QR Đếm Lượt Quét',
+    featTitle: 'Mọi thứ chủ quán cần — không cần rành kỹ thuật',
     featSub:
       'Được thiết kế cùng chủ tiệm thực tế tại Montréal & Brossard để bất kỳ ai cũng dùng được sau 3 phút.',
     features: [
       {
         title: 'Phát 100% Offline không lo rớt mạng',
-        desc: 'Video được tải sẵn và kiểm tra mã SHA-256 trên bộ nhớ TV. Quán mất Wi-Fi giờ cao điểm TV vẫn chiếu menu mượt mà.',
+        desc: 'Video được tải sẵn vào bộ nhớ trong của TV. Dù quán mất Wi-Fi giờ cao điểm, màn hình vẫn chiếu menu mượt mà không gián đoạn.',
       },
       {
         title: 'Đổi Video & Báo Hết Món bằng điện thoại',
@@ -75,9 +78,9 @@ const LANDING_COPY = {
         desc: 'Tự động báo về điện thoại kỹ thuật nếu TV ngoài quán mất điện hoặc rớt mạng trong giờ bán hàng.',
       },
     ],
-    pricingTitle: 'Bảng giá minh bạch (CAD / tháng)',
+    pricingTitle: 'Bảng giá theo tháng (CAD)',
     pricingSub:
-      'Không hợp đồng ràng buộc dài hạn. Hỗ trợ bộ TV Box cài sẵn cắm là chạy trong 2 phút.',
+      'Không hợp đồng ràng buộc dài hạn. Có sẵn bộ TV Box cài sẵn cắm là chạy trong 2 phút.',
     plans: [
       {
         key: 'starter',
@@ -111,7 +114,7 @@ const LANDING_COPY = {
       },
       {
         key: 'agency',
-        name: 'Chuỗi Quán / Multi-Location',
+        name: 'Chuỗi Quán',
         price: '$149',
         unit: '/ tháng · tối đa 10 TV',
         desc: 'Dành cho chuỗi nhà hàng, nhượng quyền hoặc đối tác lắp đặt nhiều chi nhánh.',
@@ -162,7 +165,7 @@ const LANDING_COPY = {
       'Pilotez vos menus vidéo, promotions bilingues et codes QR depuis votre téléphone en 3 clics. Lecture 100 % hors-ligne même sans Wi-Fi, combinée à la production vidéo IA par TYM Production.',
     ctaPrimary: 'Réserver une démo gratuite (15 min)',
     ctaSecondary: 'Accéder à TYM Screen Studio',
-    trust1: 'Lecture 100 % hors-ligne (cache SHA-256)',
+    trust1: 'Lecture 100 % hors-ligne même sans Wi-Fi',
     trust2: 'Installation en 5 min sur TCL / Fire TV / Google TV',
     trust3: 'Suivi réel des scans QR de vos clients',
     caseBadge: 'En production réelle à Brossard, QC',
@@ -171,14 +174,18 @@ const LANDING_COPY = {
       'Allumage automatique à l’ouverture, mise en veille écoénergétique la nuit, vidéos culinaires IA haute définition et annonces de rupture de stock instantanées.',
     caseMetric1Label: 'Fiabilité hors-ligne',
     caseMetric2Label: 'Mise à jour mobile',
-    caseMetric3Label: 'Interface multilingue',
+    caseMetric3Label: 'Langues FR·VI·EN',
+    showcaseTabH: 'Menu TV 16:9',
+    showcaseTabV: 'Vitrine 9:16',
+    showcaseStatus: 'Lecture Hors-Ligne · 4K',
+    showcaseQrBadge: 'Suivi Scans QR',
     featTitle: 'Tout ce dont un restaurateur a besoin — sans jargon technique',
     featSub:
       'Conçu avec de vrais commerçants du Grand Montréal pour être pris en main en moins de 3 minutes.',
     features: [
       {
         title: '100 % Hors-Ligne (anti-coupure Wi-Fi)',
-        desc: 'Vos vidéos sont enregistrées et vérifiées (SHA-256) sur la TV. Même si Internet tombe à midi, vos menus continuent sans interruption.',
+        desc: 'Vos vidéos sont enregistrées directement dans la mémoire de la TV. Même si Internet tombe à midi, vos menus continuent sans interruption.',
       },
       {
         title: 'Contrôle complet depuis votre cellulaire',
@@ -288,23 +295,27 @@ const LANDING_COPY = {
       'Update menu videos, multilingual promos, and scannable QR codes from your phone in 3 taps. 100% offline-first playback even when Wi-Fi drops, backed by TYM Production’s AI food videos.',
     ctaPrimary: 'Book a Free 15-Min Demo',
     ctaSecondary: 'Launch TYM Screen Studio',
-    trust1: '100% Offline-First playback (SHA-256 verified cache)',
+    trust1: '100% Offline-First playback even without Wi-Fi',
     trust2: '5-minute setup on TCL / Fire TV / Google TV',
     trust3: 'Real-time customer QR scan ROI tracking',
     caseBadge: 'Live in Production · Brossard, QC',
     caseTitle: 'Pâtisserie Dzung — Digital Menu Board & 9:16 Window TV',
     caseDesc:
       'Auto-wakes at opening, sleeps at night to protect the panel, plays crisp AI food reels offline, and lets staff post sold-out or promo alerts straight from their phone.',
-    caseMetric1Label: 'Offline playback uptime',
-    caseMetric2Label: 'Mobile video update',
-    caseMetric3Label: 'Multilingual Studio',
+    caseMetric1Label: 'Offline uptime',
+    caseMetric2Label: 'Mobile update',
+    caseMetric3Label: 'Languages FR·VI·EN',
+    showcaseTabH: '16:9 Menu TV',
+    showcaseTabV: '9:16 Window Reel',
+    showcaseStatus: '100% Offline · 4K',
+    showcaseQrBadge: 'Live QR Tracking',
     featTitle: 'Everything busy restaurant owners need — zero IT skills required',
     featSub:
       'Built directly with real bakery and restaurant operators so anyone can run it in under 3 minutes.',
     features: [
       {
         title: '100% Offline-First Reliability',
-        desc: 'Every video is cached locally with SHA-256 integrity verification. Even if shop Wi-Fi goes down during lunch rush, screens keep playing smoothly.',
+        desc: 'Every video is stored directly inside your TV memory. Even if shop Wi-Fi goes down during lunch rush, screens keep playing smoothly.',
       },
       {
         title: '3-Tap Mobile Publishing & Sold-Out Alerts',
@@ -407,6 +418,7 @@ const FEATURE_ICONS = [WifiOff, Smartphone, Sparkles, QrCode, Clock, ShieldCheck
 
 export function LandingPage({ isAuthenticated }: { isAuthenticated: boolean }) {
   const [locale, setLocale] = useState<StudioLocale>('vi');
+  const [showcaseTab, setShowcaseTab] = useState<'horizontal' | 'vertical'>('horizontal');
   const [businessName, setBusinessName] = useState('');
   const [contactName, setContactName] = useState('');
   const [phoneOrEmail, setPhoneOrEmail] = useState('');
@@ -543,7 +555,7 @@ export function LandingPage({ isAuthenticated }: { isAuthenticated: boolean }) {
               {copy.badge}
             </span>
 
-            <h1 className="mt-5 text-3xl font-extrabold leading-tight tracking-tight text-white sm:text-5xl sm:leading-[1.12]">
+            <h1 className="mt-5 text-balance text-3xl font-extrabold leading-tight tracking-tight text-white sm:text-5xl sm:leading-[1.12]">
               {copy.heroTitle1}{' '}
               <span className="bg-gradient-to-r from-[#F5DFAC] via-[#D4A853] to-[#C29239] bg-clip-text text-transparent">
                 {copy.heroTitleGold}
@@ -589,78 +601,115 @@ export function LandingPage({ isAuthenticated }: { isAuthenticated: boolean }) {
 
           {/* Live Case Study Spotlight Card */}
           <div className="mt-12 overflow-hidden rounded-3xl border border-[#D4A853]/25 bg-gradient-to-br from-[#131822] to-[#0D1017] p-5 shadow-2xl sm:p-8">
-            <div className="grid items-center gap-6 lg:grid-cols-12">
-              <div className="space-y-4 lg:col-span-6">
+            <div className="grid items-center gap-7 lg:grid-cols-12">
+              <div className="min-w-0 space-y-4 lg:col-span-5">
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-3 py-1 text-[11px] font-bold text-emerald-300 ring-1 ring-emerald-400/30">
                   <span className="h-2 w-2 rounded-full bg-emerald-400" />
                   {copy.caseBadge}
                 </span>
-                <h2 className="text-xl font-extrabold text-white sm:text-2xl">
+                <h2 className="text-balance text-xl font-extrabold leading-snug text-white sm:text-2xl">
                   {copy.caseTitle}
                 </h2>
                 <p className="text-sm leading-relaxed text-zinc-300">{copy.caseDesc}</p>
 
-                <div className="grid grid-cols-3 gap-2.5 pt-2">
-                  <div className="rounded-2xl border border-white/10 bg-black/35 p-3">
-                    <p className="font-mono text-lg font-extrabold text-[#F5DFAC] sm:text-xl">
+                <div className="grid grid-cols-3 gap-2 pt-1 sm:gap-2.5">
+                  <div className="min-w-0 rounded-2xl border border-white/10 bg-black/40 p-3 text-center sm:text-left">
+                    <p className="font-mono text-base font-extrabold text-[#F5DFAC] sm:text-xl">
                       99.9%
                     </p>
-                    <p className="mt-0.5 text-[11px] text-zinc-400">{copy.caseMetric1Label}</p>
+                    <p className="mt-1 text-[11px] leading-tight text-zinc-400">
+                      {copy.caseMetric1Label}
+                    </p>
                   </div>
-                  <div className="rounded-2xl border border-white/10 bg-black/35 p-3">
-                    <p className="font-mono text-lg font-extrabold text-emerald-300 sm:text-xl">
+                  <div className="min-w-0 rounded-2xl border border-white/10 bg-black/40 p-3 text-center sm:text-left">
+                    <p className="font-mono text-base font-extrabold text-emerald-300 sm:text-xl">
                       &lt; 60s
                     </p>
-                    <p className="mt-0.5 text-[11px] text-zinc-400">{copy.caseMetric2Label}</p>
-                  </div>
-                  <div className="rounded-2xl border border-white/10 bg-black/35 p-3">
-                    <p className="font-mono text-lg font-extrabold text-sky-300 sm:text-xl">
-                      FR·VI·EN
+                    <p className="mt-1 text-[11px] leading-tight text-zinc-400">
+                      {copy.caseMetric2Label}
                     </p>
-                    <p className="mt-0.5 text-[11px] text-zinc-400">{copy.caseMetric3Label}</p>
+                  </div>
+                  <div className="min-w-0 rounded-2xl border border-white/10 bg-black/40 p-3 text-center sm:text-left">
+                    <p className="font-mono text-base font-extrabold text-sky-300 sm:text-xl">
+                      3
+                    </p>
+                    <p className="mt-1 text-[11px] leading-tight text-zinc-400">
+                      {copy.caseMetric3Label}
+                    </p>
                   </div>
                 </div>
               </div>
 
-              {/* TV Bezel Visual Showcase */}
-              <div className="lg:col-span-6">
-                <div className="rounded-2xl border-2 border-zinc-800 bg-black p-2 shadow-2xl ring-1 ring-[#D4A853]/30">
-                  <div className="relative aspect-video overflow-hidden rounded-xl bg-gradient-to-br from-[#1C160C] via-[#11151C] to-[#090B0F] p-5 flex flex-col justify-between">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 rounded-full bg-black/70 px-2.5 py-1 text-[10px] font-bold text-emerald-300 ring-1 ring-emerald-400/30">
-                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                        OFFLINE CACHE READY · 4K HDR
-                      </span>
-                      <span className="rounded-full bg-[#D4A853]/20 px-2.5 py-1 font-mono text-[10px] font-bold text-[#F5DFAC] ring-1 ring-[#D4A853]/40">
-                        TYM SCREEN v2.0
-                      </span>
-                    </div>
+              {/* Art-Directed Real Production TV Showcase (Zero clipping on any mobile or desktop screen!) */}
+              <div className="min-w-0 space-y-3 lg:col-span-7">
+                {/* Interactive Mode Switcher: 16:9 Menu Board vs 9:16 Vertical AI Food Reels */}
+                <div className="inline-flex w-full rounded-xl border border-white/10 bg-black/50 p-1 sm:w-auto">
+                  <button
+                    type="button"
+                    onClick={() => setShowcaseTab('horizontal')}
+                    className={`flex-1 rounded-lg px-3 py-1.5 text-xs font-bold transition sm:flex-initial ${
+                      showcaseTab === 'horizontal'
+                        ? 'bg-[#D4A853] text-black shadow-sm'
+                        : 'text-zinc-400 hover:text-white'
+                    }`}
+                  >
+                    {copy.showcaseTabH}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowcaseTab('vertical')}
+                    className={`flex-1 rounded-lg px-3 py-1.5 text-xs font-bold transition sm:flex-initial ${
+                      showcaseTab === 'vertical'
+                        ? 'bg-[#D4A853] text-black shadow-sm'
+                        : 'text-zinc-400 hover:text-white'
+                    }`}
+                  >
+                    {copy.showcaseTabV}
+                  </button>
+                </div>
 
-                    <div className="my-auto py-3">
-                      <p className="text-[11px] font-bold uppercase tracking-widest text-[#D4A853]">
-                        OFFRE SPÉCIALE · MENU DU JOUR
-                      </p>
-                      <p className="mt-1 text-xl font-extrabold text-white sm:text-2xl">
-                        Lẩu Thái Tom-Yum &amp; Bánh Mì Spécial
-                      </p>
-                      <p className="mt-1 text-xs text-zinc-300">
-                        Auto-scheduled 10:30–20:00 · Live QR Scan Tracking Enabled
-                      </p>
+                {/* Realistic Ultra-Thin OLED TV Frame */}
+                <div className="relative rounded-2xl border-[5px] border-zinc-900 bg-black p-1.5 shadow-[0_24px_60px_-15px_rgba(212,168,83,0.22)] ring-1 ring-[#D4A853]/35">
+                  {showcaseTab === 'horizontal' ? (
+                    <div className="relative aspect-video w-full overflow-hidden rounded-xl bg-black">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src="/showcase-menu-16x9.jpg"
+                        alt="Pâtisserie Dzung 4K Digital Menu Board"
+                        className="h-full w-full object-cover"
+                      />
                     </div>
+                  ) : (
+                    <div className="grid grid-cols-2 gap-2 rounded-xl bg-[#07090D] p-2">
+                      <div className="overflow-hidden rounded-lg border border-white/10 bg-black aspect-[9/16]">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src="/showcase-hotpot-9x16.jpg"
+                          alt="Lẩu Thái Tom-Yum 9:16 Storefront Reel"
+                          className="h-full w-full object-cover"
+                        />
+                      </div>
+                      <div className="overflow-hidden rounded-lg border border-white/10 bg-black aspect-[9/16]">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src="/showcase-xoiga-9x16.jpg"
+                          alt="Xôi Gà Mắm Nhỉ 9:16 Storefront Reel"
+                          className="h-full w-full object-cover"
+                        />
+                      </div>
+                    </div>
+                  )}
 
-                    <div className="flex items-end justify-between gap-3">
-                      <div className="flex items-center gap-2 rounded-xl border border-[#D4A853]/35 bg-black/75 px-3 py-1.5 text-[11px] text-[#F5DFAC]">
-                        <BarChart3 className="h-3.5 w-3.5 text-[#D4A853]" />
-                        <span>Proof of Play + QR ROI Analytics</span>
-                      </div>
-                      <div className="flex items-center gap-2 rounded-xl border border-[#D4A853]/50 bg-white px-2.5 py-1.5 text-black shadow-lg">
-                        <QrCode className="h-7 w-7 text-black" />
-                        <div className="text-[10px] leading-tight">
-                          <p className="font-extrabold">SCAN MENU</p>
-                          <p className="text-zinc-600">Google 5★</p>
-                        </div>
-                      </div>
-                    </div>
+                  {/* Clean Hardware Status Bar BELOW the display (never overlaps or clips artwork!) */}
+                  <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#0D1118] px-3 py-2 text-[11px]">
+                    <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-300">
+                      <span className="h-2 w-2 rounded-full bg-emerald-400" />
+                      {copy.showcaseStatus}
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 font-semibold text-[#F5DFAC]">
+                      <QrCode className="h-3.5 w-3.5 text-[#D4A853]" />
+                      {copy.showcaseQrBadge}
+                    </span>
                   </div>
                 </div>
               </div>
@@ -673,7 +722,9 @@ export function LandingPage({ isAuthenticated }: { isAuthenticated: boolean }) {
       <section id="features" className="border-t border-white/10 px-4 py-16 sm:px-6">
         <div className="mx-auto max-w-6xl">
           <div className="mx-auto max-w-2xl text-center">
-            <h2 className="text-2xl font-extrabold text-white sm:text-3xl">{copy.featTitle}</h2>
+            <h2 className="text-balance text-2xl font-extrabold text-white sm:text-3xl">
+              {copy.featTitle}
+            </h2>
             <p className="mt-2.5 text-sm text-zinc-400 sm:text-base">{copy.featSub}</p>
           </div>
 
@@ -701,7 +752,9 @@ export function LandingPage({ isAuthenticated }: { isAuthenticated: boolean }) {
       <section id="pricing" className="border-t border-white/10 bg-[#0C0F15] px-4 py-16 sm:px-6">
         <div className="mx-auto max-w-6xl">
           <div className="mx-auto max-w-2xl text-center">
-            <h2 className="text-2xl font-extrabold text-white sm:text-3xl">{copy.pricingTitle}</h2>
+            <h2 className="text-balance text-2xl font-extrabold text-white sm:text-3xl">
+              {copy.pricingTitle}
+            </h2>
             <p className="mt-2.5 text-sm text-zinc-400 sm:text-base">{copy.pricingSub}</p>
           </div>
 
