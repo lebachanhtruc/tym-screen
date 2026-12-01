@@ -3,16 +3,103 @@
 import { useState } from 'react';
 import { Moon, Sun, Plus, Trash2, X, Sparkles } from 'lucide-react';
 import type { ActiveHoursConfig, ActiveHoursWindow, Screen } from '@/lib/types';
+import type { StudioLocale } from '@/lib/i18n';
 
-const DAY_LABELS: { iso: number; label: string }[] = [
-  { iso: 1, label: 'T2' },
-  { iso: 2, label: 'T3' },
-  { iso: 3, label: 'T4' },
-  { iso: 4, label: 'T5' },
-  { iso: 5, label: 'T6' },
-  { iso: 6, label: 'T7' },
-  { iso: 7, label: 'CN' },
-];
+const HOURS_COPY = {
+  vi: {
+    days: [
+      { iso: 1, label: 'T2' },
+      { iso: 2, label: 'T3' },
+      { iso: 3, label: 'T4' },
+      { iso: 4, label: 'T5' },
+      { iso: 5, label: 'T6' },
+      { iso: 6, label: 'T7' },
+      { iso: 7, label: 'CN' },
+    ],
+    title: 'Giờ Mở Cửa & Tự Tắt TV Ban Đêm',
+    tzPrefix: 'Múi giờ',
+    closeAria: 'Đóng',
+    statusOn: 'TV tự tối màn hình khi quán đóng cửa',
+    statusOff: 'TV đang mở liên tục 24/7',
+    statusDesc:
+      'Chọn giờ quán mở và giờ đóng cửa. Hết giờ bán, TV tự tối màn hình tiết kiệm điện và bảo vệ TV — sáng hôm sau tự sáng lại đúng giờ!',
+    toggleOn: 'Đang BẬT',
+    toggleOff: 'Đang TẮT',
+    presetTitle: 'Chọn nhanh theo mô hình quán (bấm 1 chạm):',
+    preset1: 'Tiệm bánh / Quán ăn (T4–CN · 10:25–20:05)',
+    preset2: 'Café sáng (Cả tuần · 07:00–19:00)',
+    preset3: 'Nhà hàng tối (Cả tuần · 10:30–22:00)',
+    windowLabel: 'Giờ mở cửa',
+    openLabel: 'Giờ mở cửa (TV tự sáng)',
+    closeLabel: 'Giờ đóng cửa (TV tự tối)',
+    addWindow: 'Thêm khung giờ khác (ví dụ cuối tuần mở muộn hơn)',
+    cancel: 'Hủy',
+    saving: 'Đang lưu...',
+    save: 'Lưu Giờ Mở Cửa',
+  },
+  fr: {
+    days: [
+      { iso: 1, label: 'Lun' },
+      { iso: 2, label: 'Mar' },
+      { iso: 3, label: 'Mer' },
+      { iso: 4, label: 'Jeu' },
+      { iso: 5, label: 'Ven' },
+      { iso: 6, label: 'Sam' },
+      { iso: 7, label: 'Dim' },
+    ],
+    title: 'Heures d’ouverture & Veille TV',
+    tzPrefix: 'Fuseau',
+    closeAria: 'Fermer',
+    statusOn: 'La TV passe en veille après la fermeture',
+    statusOff: 'La TV reste allumée 24 h / 24',
+    statusDesc:
+      'Choisissez vos heures d’ouverture. Après la fermeture, l’écran s’assombrit automatiquement pour économiser l’énergie et se rallume le lendemain matin !',
+    toggleOn: 'ACTIVÉ',
+    toggleOff: 'DÉSACTIVÉ',
+    presetTitle: 'Modèles rapides en 1 clic :',
+    preset1: 'Boulangerie / Resto (Mer–Dim · 10:25–20:05)',
+    preset2: 'Café matin (Tous les jours · 07:00–19:00)',
+    preset3: 'Bistro soir (Tous les jours · 10:30–22:00)',
+    windowLabel: 'Plage horaire',
+    openLabel: 'Ouverture (TV s’allume)',
+    closeLabel: 'Fermeture (TV en veille)',
+    addWindow: 'Ajouter une autre plage (ex. horaire de fin de semaine)',
+    cancel: 'Annuler',
+    saving: 'Enregistrement...',
+    save: 'Enregistrer les heures',
+  },
+  en: {
+    days: [
+      { iso: 1, label: 'Mon' },
+      { iso: 2, label: 'Tue' },
+      { iso: 3, label: 'Wed' },
+      { iso: 4, label: 'Thu' },
+      { iso: 5, label: 'Fri' },
+      { iso: 6, label: 'Sat' },
+      { iso: 7, label: 'Sun' },
+    ],
+    title: 'Opening Hours & Night TV Sleep',
+    tzPrefix: 'Timezone',
+    closeAria: 'Close',
+    statusOn: 'TV auto-sleeps after closing time',
+    statusOff: 'TV plays continuously 24/7',
+    statusDesc:
+      'Set your restaurant opening and closing hours once. After closing, your TV dims automatically to save power and wakes up right on schedule!',
+    toggleOn: 'ON',
+    toggleOff: 'OFF',
+    presetTitle: '1-tap schedule presets:',
+    preset1: 'Bakery / Eatery (Wed–Sun · 10:25–20:05)',
+    preset2: 'Morning Café (Daily · 07:00–19:00)',
+    preset3: 'Dinner Restaurant (Daily · 10:30–22:00)',
+    windowLabel: 'Opening Hours',
+    openLabel: 'Opening time (TV wakes)',
+    closeLabel: 'Closing time (TV sleeps)',
+    addWindow: 'Add another schedule (e.g. weekend hours)',
+    cancel: 'Cancel',
+    saving: 'Saving...',
+    save: 'Save Opening Hours',
+  },
+} as const;
 
 const BAKERY_STANDARD_PRESET: ActiveHoursConfig = {
   enabled: true,
@@ -24,14 +111,17 @@ const BAKERY_STANDARD_PRESET: ActiveHoursConfig = {
 export function ActiveHoursModal({
   screen,
   timezone,
+  locale = 'vi',
   onClose,
   onSave,
 }: {
   screen: Screen;
   timezone: string;
+  locale?: StudioLocale;
   onClose: () => void;
   onSave: (config: ActiveHoursConfig) => Promise<void>;
 }) {
+  const copy = HOURS_COPY[locale];
   const initial: ActiveHoursConfig = screen.activeHours ?? {
     enabled: false,
     windows: BAKERY_STANDARD_PRESET.windows.map((w) => ({ ...w, daysOfWeek: [...w.daysOfWeek] })),
@@ -88,18 +178,16 @@ export function ActiveHoursModal({
               <Moon className="h-5 w-5" />
             </div>
             <div>
-              <h2 className="text-base font-extrabold text-white">
-                Giờ Mở Cửa &amp; Tự Tắt TV Ban Đêm
-              </h2>
+              <h2 className="text-base font-extrabold text-white">{copy.title}</h2>
               <p className="text-xs text-zinc-400">
-                {screen.name} · Múi giờ {timezone}
+                {screen.name} · {copy.tzPrefix} {timezone}
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Đóng"
+            aria-label={copy.closeAria}
             className="rounded-lg p-1.5 text-zinc-400 hover:bg-white/10 hover:text-white"
           >
             <X className="h-5 w-5" />
@@ -111,12 +199,10 @@ export function ActiveHoursModal({
           <div className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#090B0F] p-4">
             <div>
               <p className="text-xs font-bold text-white">
-                {enabled
-                  ? 'TV tự tối màn hình khi quán đóng cửa'
-                  : 'TV đang mở liên tục 24/7'}
+                {enabled ? copy.statusOn : copy.statusOff}
               </p>
               <p className="mt-0.5 text-[11px] leading-relaxed text-zinc-400">
-                Chọn giờ quán mở và giờ đóng cửa. Hết giờ bán, TV tự tối màn hình tiết kiệm điện và bảo vệ TV — sáng hôm sau tự sáng lại đúng giờ!
+                {copy.statusDesc}
               </p>
             </div>
             <button
@@ -129,7 +215,7 @@ export function ActiveHoursModal({
               }`}
             >
               {enabled ? <Moon className="h-3.5 w-3.5" /> : <Sun className="h-3.5 w-3.5" />}
-              {enabled ? 'Đang BẬT' : 'Đang TẮT'}
+              {enabled ? copy.toggleOn : copy.toggleOff}
             </button>
           </div>
 
@@ -137,7 +223,7 @@ export function ActiveHoursModal({
           <div className="space-y-2 rounded-xl border border-[#D4A853]/25 bg-[#D4A853]/8 p-3.5 text-xs">
             <span className="flex items-center gap-1.5 font-bold text-[#E8C77B]">
               <Sparkles className="h-3.5 w-3.5" />
-              Chọn nhanh theo mô hình quán (bấm 1 chạm):
+              {copy.presetTitle}
             </span>
             <div className="flex flex-wrap gap-2">
               <button
@@ -150,7 +236,7 @@ export function ActiveHoursModal({
                 }}
                 className="rounded-lg border border-[#D4A853]/40 bg-[#11151C] px-2.5 py-1.5 text-xs font-semibold text-[#F5DFAC] hover:bg-[#D4A853]/20"
               >
-                Tiệm bánh / Quán ăn (T4–CN · 10:25–20:05)
+                {copy.preset1}
               </button>
               <button
                 type="button"
@@ -162,7 +248,7 @@ export function ActiveHoursModal({
                 }}
                 className="rounded-lg border border-white/12 bg-[#11151C] px-2.5 py-1.5 text-xs font-semibold text-zinc-200 hover:border-[#D4A853]/40"
               >
-                Café sáng (Cả tuần · 07:00–19:00)
+                {copy.preset2}
               </button>
               <button
                 type="button"
@@ -174,7 +260,7 @@ export function ActiveHoursModal({
                 }}
                 className="rounded-lg border border-white/12 bg-[#11151C] px-2.5 py-1.5 text-xs font-semibold text-zinc-200 hover:border-[#D4A853]/40"
               >
-                Nhà hàng tối (Cả tuần · 10:30–22:00)
+                {copy.preset3}
               </button>
             </div>
           </div>
@@ -188,7 +274,7 @@ export function ActiveHoursModal({
               >
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-zinc-200">
-                    Giờ mở cửa #{idx + 1}
+                    {copy.windowLabel} #{idx + 1}
                   </span>
                   {windows.length > 1 && (
                     <button
@@ -202,7 +288,7 @@ export function ActiveHoursModal({
                 </div>
 
                 <div className="flex flex-wrap gap-1.5">
-                  {DAY_LABELS.map((d) => {
+                  {copy.days.map((d) => {
                     const active = w.daysOfWeek.includes(d.iso);
                     return (
                       <button
@@ -223,7 +309,7 @@ export function ActiveHoursModal({
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="mb-1 block text-xs text-zinc-400">Giờ mở cửa (TV tự sáng)</label>
+                    <label className="mb-1 block text-xs text-zinc-400">{copy.openLabel}</label>
                     <input
                       type="time"
                       value={w.startTime}
@@ -233,7 +319,7 @@ export function ActiveHoursModal({
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-xs text-zinc-400">Giờ đóng cửa (TV tự tối)</label>
+                    <label className="mb-1 block text-xs text-zinc-400">{copy.closeLabel}</label>
                     <input
                       type="time"
                       value={w.endTime}
@@ -257,7 +343,7 @@ export function ActiveHoursModal({
               className="inline-flex items-center gap-1.5 rounded-xl border border-dashed border-white/15 px-3.5 py-2 text-xs font-semibold text-zinc-300 hover:border-[#D4A853]/50 hover:text-[#F5DFAC]"
             >
               <Plus className="h-3.5 w-3.5" />
-              Thêm khung giờ khác (ví dụ cuối tuần mở muộn hơn)
+              {copy.addWindow}
             </button>
           </div>
 
@@ -267,14 +353,14 @@ export function ActiveHoursModal({
               onClick={onClose}
               className="min-h-[42px] rounded-xl border border-white/12 px-4 py-2 text-xs font-semibold text-zinc-300 hover:bg-white/5"
             >
-              Hủy
+              {copy.cancel}
             </button>
             <button
               type="submit"
               disabled={saving}
               className="min-h-[42px] rounded-xl bg-gradient-to-r from-[#D4A853] to-[#B98B35] px-5 py-2 text-xs font-extrabold text-black hover:brightness-110 disabled:opacity-50"
             >
-              {saving ? 'Đang lưu...' : 'Lưu Giờ Mở Cửa'}
+              {saving ? copy.saving : copy.save}
             </button>
           </div>
         </form>

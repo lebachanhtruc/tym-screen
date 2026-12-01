@@ -143,6 +143,18 @@ function formatRelativeTime(iso?: string | null): string {
   return `${hours} giờ trước`;
 }
 
+function getVenueInitials(name?: string | null): string {
+  if (!name?.trim()) return 'TV';
+  const words = name
+    .replace(/[—–\-|·]/g, ' ')
+    .split(/\s+/)
+    .map((w) => w.replace(/^[^\p{L}\p{N}]+/u, ''))
+    .filter(Boolean);
+  if (words.length === 0) return 'TV';
+  if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
+  return `${words[0][0]}${words[1][0]}`.toUpperCase();
+}
+
 export function StudioDashboard({
   onLogout,
   locale = 'vi',
@@ -191,7 +203,9 @@ export function StudioDashboard({
     address: string;
     phone: string;
     timezone: string;
+    logoUrl: string;
   } | null>(null);
+  const [uploadingLogoVenueId, setUploadingLogoVenueId] = useState<string | null>(null);
 
   // Playlist editor state
   const [selectedPlaylistId, setSelectedPlaylistId] = useState<string>('');
@@ -535,6 +549,85 @@ export function StudioDashboard({
     });
   }
 
+  async function uploadVenueLogoFile(file: File): Promise<string | null> {
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
+      showToast(
+        locale === 'fr'
+          ? 'Veuillez choisir une image PNG, JPG ou WebP.'
+          : locale === 'en'
+            ? 'Please choose a PNG, JPG, or WebP logo image.'
+            : 'Vui lòng chọn ảnh logo định dạng PNG, JPG hoặc WebP.'
+      );
+      return null;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      showToast(
+        locale === 'fr'
+          ? 'Logo trop lourd (max 5 Mo).'
+          : locale === 'en'
+            ? 'Logo file is too large (max 5 MB).'
+            : 'File logo quá lớn (tối đa 5 MB).'
+      );
+      return null;
+    }
+    const presignRes = await fetch('/api/media/presign', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        filename: file.name,
+        mimeType: file.type,
+        venueSlug: 'venue-logos',
+      }),
+    });
+    const presignData = (await presignRes.json()) as {
+      uploadUrl?: string;
+      publicUrl?: string;
+      error?: string;
+    };
+    if (!presignRes.ok || !presignData.uploadUrl || !presignData.publicUrl) {
+      showToast(presignData.error || 'Không thể tải logo lên máy chủ.');
+      return null;
+    }
+    const putRes = await fetch(presignData.uploadUrl, {
+      method: 'PUT',
+      headers: { 'Content-Type': file.type },
+      body: file,
+    });
+    if (!putRes.ok) {
+      showToast('Tải ảnh logo thất bại, vui lòng thử lại.');
+      return null;
+    }
+    return presignData.publicUrl;
+  }
+
+  async function handleQuickVenueLogoUpload(venue: Venue, file: File) {
+    setUploadingLogoVenueId(venue.id);
+    try {
+      const publicUrl = await uploadVenueLogoFile(file);
+      if (!publicUrl) return;
+      const res = await fetch('/api/venues', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: venue.id, logoUrl: publicUrl }),
+      });
+      if (res.ok) {
+        await fetchState();
+        showToast(
+          locale === 'fr'
+            ? `Logo mis à jour pour ${venue.name} !`
+            : locale === 'en'
+              ? `Updated brand logo for ${venue.name}!`
+              : `Đã cập nhật logo thương hiệu cho ${venue.name}!`
+        );
+      } else {
+        const d = (await res.json()) as { error?: string };
+        showToast(d.error || 'Không thể lưu logo quán.');
+      }
+    } finally {
+      setUploadingLogoVenueId(null);
+    }
+  }
+
   async function handleSaveEditedVenue(e: React.FormEvent) {
     e.preventDefault();
     if (!editingVenue || !editingVenue.name.trim()) return;
@@ -547,12 +640,13 @@ export function StudioDashboard({
         address: editingVenue.address.trim() || null,
         phone: editingVenue.phone.trim() || null,
         timezone: editingVenue.timezone,
+        logoUrl: editingVenue.logoUrl.trim() || null,
       }),
     });
     if (res.ok) {
       setEditingVenue(null);
       await fetchState();
-      showToast('Đã cập nhật thông tin quán!');
+      showToast('Đã cập nhật thông tin & logo quán!');
     } else {
       const d = (await res.json()) as { error?: string };
       showToast(`Lỗi: ${d.error || 'Không thể sửa quán'}`);
@@ -805,27 +899,89 @@ export function StudioDashboard({
     },
   ];
 
+  const activeBrandVenue = !isAdmin
+    ? (state.venues[0] ?? null)
+    : selectedVenueFilter !== 'all'
+      ? (state.venues.find((v) => v.id === selectedVenueFilter) ?? null)
+      : null;
+
   return (
     <div className="tym-studio-root min-h-screen w-full overflow-x-clip bg-[#090B0F] pb-24 text-zinc-100 md:pb-10">
       {/* Top Bar — Guaranteed single clean row on Mobile (390px) & Desktop */}
       <header className="sticky top-0 z-30 border-b border-white/8 bg-[#0B0E14]/92 backdrop-blur-md">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3.5 py-2.5 sm:px-6 sm:py-3.5">
           <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src="/tym-logo.png"
-              alt="TYM Production"
-              className="h-9 w-9 shrink-0 rounded-xl shadow-md shadow-[#D4A853]/15 ring-1 ring-[#D4A853]/30 sm:h-11 sm:w-11"
-            />
+            {activeBrandVenue ? (
+              <label
+                title={
+                  locale === 'fr'
+                    ? 'Changer le logo du restaurant'
+                    : locale === 'en'
+                      ? 'Upload restaurant logo'
+                      : 'Bấm để tải / đổi logo quán'
+                }
+                className="group relative flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-xl border border-[#D4A853]/45 bg-gradient-to-br from-[#1C1810] to-[#0D1017] shadow-md shadow-[#D4A853]/15 transition hover:border-[#D4A853] sm:h-11 sm:w-11"
+              >
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  className="sr-only"
+                  disabled={uploadingLogoVenueId === activeBrandVenue.id}
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) void handleQuickVenueLogoUpload(activeBrandVenue, f);
+                    e.target.value = '';
+                  }}
+                />
+                {activeBrandVenue.logoUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={activeBrandVenue.logoUrl}
+                    alt={activeBrandVenue.name}
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  <span className="font-mono text-xs font-extrabold tracking-tight text-[#F5DFAC] sm:text-sm">
+                    {getVenueInitials(activeBrandVenue.name)}
+                  </span>
+                )}
+                <span className="absolute inset-0 flex items-center justify-center bg-black/60 opacity-0 transition group-hover:opacity-100">
+                  <Camera className="h-3.5 w-3.5 text-[#F5DFAC]" />
+                </span>
+              </label>
+            ) : (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src="/tym-logo.png"
+                alt="TYM Production"
+                className="h-9 w-9 shrink-0 rounded-xl shadow-md shadow-[#D4A853]/15 ring-1 ring-[#D4A853]/30 sm:h-11 sm:w-11"
+              />
+            )}
             <div className="min-w-0">
-              <h1 className="truncate text-sm font-extrabold tracking-tight text-white sm:text-base">
-                TYM Screen <span className="hidden text-[#D4A853] sm:inline">Studio</span>
-              </h1>
-              <p className="hidden truncate text-xs text-zinc-400 sm:block">
-                {isAdmin
-                  ? t.studioSubtitle
-                  : `${state.venues[0]?.name ?? t.clientTab}`}
-              </p>
+              {activeBrandVenue ? (
+                <>
+                  <h1 className="truncate text-sm font-extrabold tracking-tight text-white sm:text-base">
+                    {activeBrandVenue.name}
+                  </h1>
+                  <p className="hidden truncate text-xs text-zinc-400 sm:block">
+                    TYM Screen <span className="text-[#D4A853]">Studio</span> ·{' '}
+                    {locale === 'fr'
+                      ? 'Portail Resto'
+                      : locale === 'en'
+                        ? 'Venue Portal'
+                        : 'Cổng Chủ Quán'}
+                  </p>
+                </>
+              ) : (
+                <>
+                  <h1 className="truncate text-sm font-extrabold tracking-tight text-white sm:text-base">
+                    TYM Screen <span className="hidden text-[#D4A853] sm:inline">Studio</span>
+                  </h1>
+                  <p className="hidden truncate text-xs text-zinc-400 sm:block">
+                    {t.studioSubtitle}
+                  </p>
+                </>
+              )}
             </div>
           </div>
 
@@ -1097,7 +1253,17 @@ export function StudioDashboard({
                     className="inline-flex items-center gap-1 font-semibold text-zinc-300 hover:text-[#E8C77B] sm:hidden"
                   >
                     {daylightMode ? <Moon className="h-3.5 w-3.5" /> : <Sun className="h-3.5 w-3.5 text-[#D4A853]" />}
-                    {daylightMode ? 'Nền tối' : 'Nền sáng'}
+                    {daylightMode
+                      ? locale === 'fr'
+                        ? 'Mode nuit'
+                        : locale === 'en'
+                          ? 'Dark'
+                          : 'Nền tối'
+                      : locale === 'fr'
+                        ? 'Mode jour'
+                        : locale === 'en'
+                          ? 'Daylight'
+                          : 'Nền sáng'}
                   </button>
                   <button
                     type="button"
@@ -2670,28 +2836,61 @@ export function StudioDashboard({
                       className="space-y-3 rounded-2xl border border-white/10 bg-[#11151C] p-5"
                     >
                       <div className="flex flex-wrap items-start justify-between gap-3">
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <h3 className="text-base font-bold text-white">{venue.name}</h3>
-                            <span
-                              className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase ${badgeStyle}`}
-                            >
-                              {status === 'active'
-                                ? 'Active'
-                                : status === 'trial'
-                                  ? 'Trial'
-                                  : status === 'past_due'
-                                    ? 'Past Due'
-                                    : 'Suspended'}
+                        <div className="flex min-w-0 items-start gap-3">
+                          <label
+                            title="Tải / đổi logo thương hiệu quán"
+                            className="group relative flex h-12 w-12 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-xl border border-[#D4A853]/35 bg-gradient-to-br from-[#1C1810] to-[#0D1017] transition hover:border-[#D4A853]"
+                          >
+                            <input
+                              type="file"
+                              accept="image/png,image/jpeg,image/webp"
+                              className="sr-only"
+                              disabled={uploadingLogoVenueId === venue.id}
+                              onChange={(e) => {
+                                const f = e.target.files?.[0];
+                                if (f) void handleQuickVenueLogoUpload(venue, f);
+                                e.target.value = '';
+                              }}
+                            />
+                            {venue.logoUrl ? (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img
+                                src={venue.logoUrl}
+                                alt={venue.name}
+                                className="h-full w-full object-cover"
+                              />
+                            ) : (
+                              <span className="font-mono text-sm font-extrabold text-[#F5DFAC]">
+                                {getVenueInitials(venue.name)}
+                              </span>
+                            )}
+                            <span className="absolute inset-0 flex items-center justify-center bg-black/65 opacity-0 transition group-hover:opacity-100">
+                              <Camera className="h-4 w-4 text-[#F5DFAC]" />
                             </span>
+                          </label>
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <h3 className="text-base font-bold text-white">{venue.name}</h3>
+                              <span
+                                className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase ${badgeStyle}`}
+                              >
+                                {status === 'active'
+                                  ? 'Active'
+                                  : status === 'trial'
+                                    ? 'Trial'
+                                    : status === 'past_due'
+                                      ? 'Past Due'
+                                      : 'Suspended'}
+                              </span>
+                            </div>
+                            <p className="mt-1 text-xs text-zinc-400">
+                              {venue.address || 'Chưa cập nhật địa chỉ'}
+                            </p>
+                            <p className="mt-0.5 text-xs text-zinc-500">
+                              Múi giờ: <code>{venue.timezone}</code>
+                              {venue.phone ? ` · SĐT: ${venue.phone}` : ''}
+                            </p>
                           </div>
-                          <p className="mt-1 text-xs text-zinc-400">
-                            {venue.address || 'Chưa cập nhật địa chỉ'}
-                          </p>
-                          <p className="mt-0.5 text-xs text-zinc-500">
-                            Múi giờ: <code>{venue.timezone}</code>
-                            {venue.phone ? ` · SĐT: ${venue.phone}` : ''}
-                          </p>
                         </div>
 
                         <div className="flex items-center gap-2">
@@ -2707,6 +2906,7 @@ export function StudioDashboard({
                                 address: venue.address ?? '',
                                 phone: venue.phone ?? '',
                                 timezone: venue.timezone,
+                                logoUrl: venue.logoUrl ?? '',
                               })
                             }
                             title="Chỉnh sửa thông tin quán"
@@ -2915,6 +3115,7 @@ export function StudioDashboard({
       {activeHoursScreen && (
         <ActiveHoursModal
           screen={activeHoursScreen}
+          locale={locale}
           timezone={
             state.venues.find((v) => v.id === activeHoursScreen.venueId)?.timezone ??
             'America/Toronto'
@@ -2924,9 +3125,17 @@ export function StudioDashboard({
             await patchScreen(
               activeHoursScreen.id,
               { activeHours: cfg },
-              cfg.enabled
-                ? `Đã bật lịch Ngủ Đen màn hình cho ${activeHoursScreen.name} (đang đồng bộ TV!)`
-                : `Đã tắt lịch Ngủ Đen — ${activeHoursScreen.name} chạy 24/7`
+              locale === 'fr'
+                ? cfg.enabled
+                  ? `Heures d’ouverture activées pour ${activeHoursScreen.name}`
+                  : `Mode 24/7 activé pour ${activeHoursScreen.name}`
+                : locale === 'en'
+                  ? cfg.enabled
+                    ? `Saved opening & sleep hours for ${activeHoursScreen.name}`
+                    : `Switched ${activeHoursScreen.name} to 24/7 playback`
+                  : cfg.enabled
+                    ? `Đã lưu giờ mở & tự tắt TV cho ${activeHoursScreen.name}`
+                    : `Đã tắt hẹn giờ — ${activeHoursScreen.name} chạy 24/7`
             );
           }}
         />
@@ -3012,9 +3221,13 @@ export function StudioDashboard({
         const pl = state.playlists.find((p) => p.id === marketingScreen.defaultPlaylistId);
         const firstId = pl?.items.slice().sort((a, b) => a.sortOrder - b.sortOrder)[0]?.mediaId;
         const clip = firstId ? state.mediaAssets.find((m) => m.id === firstId) ?? null : null;
+        const screenVenue = state.venues.find((v) => v.id === marketingScreen.venueId) ?? null;
         return (
           <MarketingOverlayModal
             screen={marketingScreen}
+            locale={locale}
+            venueName={screenVenue?.name ?? null}
+            venueLogoUrl={screenVenue?.logoUrl ?? null}
             backdropUrl={marketingScreen.lastScreenshotUrl || clip?.publicUrl || null}
             backdropMediaType={marketingScreen.lastScreenshotUrl ? 'image' : (clip?.mediaType ?? 'image')}
             onClose={() => setMarketingScreen(null)}
@@ -3022,7 +3235,11 @@ export function StudioDashboard({
               await patchScreen(
                 marketingScreen.id,
                 { flashNotice, overlayConfig },
-                `Đã cập nhật Khuyến mãi / QR / Chữ chạy cho ${marketingScreen.name} (đang đồng bộ TV!)`
+                locale === 'fr'
+                  ? `Promotions & code QR mis à jour sur ${marketingScreen.name} !`
+                  : locale === 'en'
+                    ? `Updated promos & QR overlay on ${marketingScreen.name}!`
+                    : `Đã cập nhật Khuyến mãi / QR / Chữ chạy cho ${marketingScreen.name} (đang đồng bộ TV!)`
               );
             }}
           />
@@ -3159,7 +3376,60 @@ export function StudioDashboard({
             onSubmit={handleSaveEditedVenue}
             className="w-full max-w-md rounded-2xl border border-[#D4A853]/35 bg-[#11151C] p-5 space-y-3.5 shadow-2xl"
           >
-            <h3 className="text-sm font-bold text-white">Chỉnh Sửa Thông Tin Quán</h3>
+            <h3 className="text-sm font-bold text-white">Chỉnh Sửa Thông Tin &amp; Logo Quán</h3>
+            {/* Brand Logo Picker */}
+            <div className="flex items-center gap-3 rounded-xl border border-white/10 bg-[#090B0F] p-3">
+              <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[#D4A853]/40 bg-black">
+                {editingVenue.logoUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={editingVenue.logoUrl}
+                    alt={editingVenue.name}
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  <span className="font-mono text-sm font-extrabold text-[#F5DFAC]">
+                    {getVenueInitials(editingVenue.name)}
+                  </span>
+                )}
+              </div>
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <p className="text-xs font-bold text-white">Logo thương hiệu quán</p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#D4A853]/40 bg-[#D4A853]/15 px-2.5 py-1 text-[11px] font-bold text-[#F5DFAC] hover:bg-[#D4A853]/25">
+                    <UploadCloud className="h-3.5 w-3.5" />
+                    {uploadingLogoVenueId === editingVenue.id ? 'Đang tải...' : 'Tải ảnh logo'}
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      className="sr-only"
+                      disabled={uploadingLogoVenueId === editingVenue.id}
+                      onChange={async (e) => {
+                        const f = e.target.files?.[0];
+                        e.target.value = '';
+                        if (!f) return;
+                        setUploadingLogoVenueId(editingVenue.id);
+                        try {
+                          const url = await uploadVenueLogoFile(f);
+                          if (url) setEditingVenue((prev) => (prev ? { ...prev, logoUrl: url } : null));
+                        } finally {
+                          setUploadingLogoVenueId(null);
+                        }
+                      }}
+                    />
+                  </label>
+                  {editingVenue.logoUrl && (
+                    <button
+                      type="button"
+                      onClick={() => setEditingVenue({ ...editingVenue, logoUrl: '' })}
+                      className="rounded-lg border border-white/10 px-2 py-1 text-[11px] text-zinc-400 hover:text-red-300"
+                    >
+                      Gỡ logo
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
             <input
               type="text"
               value={editingVenue.name}

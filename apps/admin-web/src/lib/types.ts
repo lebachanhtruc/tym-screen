@@ -132,6 +132,7 @@ export interface Venue {
   timezone: string;
   address?: string | null;
   phone?: string | null;
+  logoUrl?: string | null;
   billingStatus?: VenueBillingStatus;
   planTier?: VenuePlanTier;
   monthlyPriceCad?: number;

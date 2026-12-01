@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import { MonitorPlay } from 'lucide-react';
 import type { FlashNoticeConfig, OrientationDeg, OverlayConfig } from '@/lib/types';
+import type { StudioLocale } from '@/lib/i18n';
 
 interface Props {
   screenName: string;
@@ -12,8 +13,32 @@ interface Props {
   backdropMediaType?: 'video' | 'image';
   flashNotice?: FlashNoticeConfig | null;
   overlayConfig?: OverlayConfig | null;
+  venueName?: string | null;
+  venueLogoUrl?: string | null;
+  locale?: StudioLocale;
   compact?: boolean;
 }
+
+const PREVIEW_COPY = {
+  vi: {
+    playing: 'Video Menu đang phát',
+    previewLabel: 'Xem trước mặt TV',
+    portrait: 'Dọc 9:16',
+    landscape: 'Ngang 16:9',
+  },
+  fr: {
+    playing: 'Menu vidéo en cours',
+    previewLabel: 'Aperçu écran TV',
+    portrait: 'Vertical 9:16',
+    landscape: 'Paysage 16:9',
+  },
+  en: {
+    playing: 'Menu video playing',
+    previewLabel: 'Live TV Preview',
+    portrait: 'Vertical 9:16',
+    landscape: 'Landscape 16:9',
+  },
+} as const;
 
 /**
  * WYSIWYG Live Mini-TV Bezel Preview.
@@ -26,10 +51,14 @@ export function MiniTvPreview({
   backdropMediaType = 'image',
   flashNotice,
   overlayConfig,
+  venueName,
+  venueLogoUrl,
+  locale = 'vi',
   compact = false,
 }: Props) {
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const isPortrait = orientationDeg === 90 || orientationDeg === 270;
+  const copy = PREVIEW_COPY[locale];
 
   useEffect(() => {
     const url = overlayConfig?.qrEnabled ? overlayConfig.qrUrl?.trim() : '';
@@ -80,7 +109,7 @@ export function MiniTvPreview({
             // eslint-disable-next-line @next/next/no-img-element
             <img
               src={backdropUrl}
-              alt={`Xem trước ${screenName}`}
+              alt={`${copy.previewLabel} ${screenName}`}
               className="h-full w-full object-cover opacity-90"
             />
           )
@@ -94,7 +123,7 @@ export function MiniTvPreview({
           >
             <MonitorPlay className="h-6 w-6 text-[#D4A853]/60" />
             <span className="mt-1.5 text-[10px] font-semibold tracking-wide text-zinc-400">
-              Video Menu đang phát
+              {copy.playing}
             </span>
           </div>
         )}
@@ -164,9 +193,21 @@ export function MiniTvPreview({
         )}
       </div>
 
-      <p className="text-[11px] font-medium text-zinc-400">
-        Xem trước mặt TV ({isPortrait ? 'Dọc 9:16' : 'Ngang 16:9'} · {orientationDeg}°)
-      </p>
+      {/* Venue Brand Identity + Orientation Caption */}
+      <div className="flex flex-wrap items-center justify-center gap-1.5 text-[11px] font-medium text-zinc-400">
+        {venueLogoUrl && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={venueLogoUrl}
+            alt={venueName || screenName}
+            className="h-4 w-4 rounded object-cover ring-1 ring-[#D4A853]/40"
+          />
+        )}
+        {venueName && <span className="font-bold text-zinc-200">{venueName} ·</span>}
+        <span>
+          {copy.previewLabel} ({isPortrait ? copy.portrait : copy.landscape} · {orientationDeg}°)
+        </span>
+      </div>
     </div>
   );
 }

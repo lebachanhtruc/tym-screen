@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   BookOpen,
   X,
@@ -14,6 +14,10 @@ import {
   Bell,
   Building2,
   ShieldCheck,
+  Play,
+  Pause,
+  CheckCircle2,
+  Smartphone,
 } from 'lucide-react';
 import type { StudioLocale } from '@/lib/i18n';
 
@@ -31,6 +35,39 @@ const GUIDE_TEXT = {
     ownerTab: 'Tôi là Chủ Tiệm Ăn',
     adminTab: 'Tôi là Admin TYM',
     doneBtn: 'Đã hiểu, bắt đầu sử dụng',
+    closeAria: 'Đóng',
+    demoBadge: 'Mô phỏng trực quan 30 giây',
+    demoPause: 'Tạm dừng',
+    demoPlay: 'Chạy tiếp',
+    demoFrames: [
+      {
+        pill: '1 · Chọn ảnh/video',
+        headline: 'Chạm 1: Chọn ảnh hoặc video ngay trên điện thoại',
+        sub: 'Không cần dây cáp hay máy tính — chọn thẳng từ thư viện ảnh iPhone/Android.',
+        overlayBadge: '📱 Đang đẩy Menu_Moi_4K.mp4 lên TV...',
+        flashTitle: null,
+        flashSub: null,
+        offlineBadge: null,
+      },
+      {
+        pill: '2 · Bật Sale / Hết món',
+        headline: 'Chạm 2: Bật bảng Giảm giá hoặc Hết món trong 10 giây',
+        sub: 'Bảng chữ sang trọng hiện nổi ngay trên menu thật, tự động tắt theo giờ bạn chọn.',
+        overlayBadge: null,
+        flashTitle: '🔥 GIẢM 20% GIỜ VÀNG HÔM NAY',
+        flashSub: 'Áp dụng trực tiếp tại quầy đến 20:00!',
+        offlineBadge: null,
+      },
+      {
+        pill: '3 · TV chạy 24/7',
+        headline: 'Chạm 3: TV tự lưu & phát mượt kể cả khi rớt Wi-Fi',
+        sub: 'Tự bật sáng giờ mở cửa, tự tối ngủ ban đêm — bạn yên tâm bán hàng không phải canh TV.',
+        overlayBadge: null,
+        flashTitle: null,
+        flashSub: null,
+        offlineBadge: '✓ Đã lưu trong TV · Phát 100% Offline',
+      },
+    ],
     ownerSteps: [
       {
         title: '1. Muốn đăng video hoặc ảnh mới lên TV?',
@@ -40,27 +77,27 @@ const GUIDE_TEXT = {
       },
       {
         title: '2. Quán đột xuất hết món hoặc muốn giảm giá hôm nay?',
-        desc: 'Bấm "Khuyến mãi & Hết món" → gõ 1 câu tự nhiên (vd: "Giảm 20% bánh tới 20h"), trợ lý AI sẽ tự viết câu song ngữ Pháp–Việt và cho bạn xem trước mặt TV trước khi phát.',
+        desc: 'Bấm "Khuyến mãi & Hết món" → chọn mẫu 1 chạm hoặc gõ 1 câu tự nhiên, trợ lý AI sẽ tự viết câu song ngữ Pháp–Việt và cho bạn xem trước mặt TV.',
         cta: 'Mở bảng Khuyến mãi & AI',
         action: 'notice' as const,
       },
       {
         title: '3. Hẹn giờ tự tắt màn hình buổi tối & đổi Menu Sáng–Tối',
-        desc: 'Bấm "Giờ ngủ đen" để TV tự tắt sáng tiết kiệm điện sau giờ đóng cửa, hoặc vào mục "Lịch Giờ" để đặt buổi sáng chiếu Menu sáng, buổi chiều chiếu Menu chiều.',
+        desc: 'Bấm "Giờ mở & tắt TV" để TV tự tối màn hình tiết kiệm điện sau giờ đóng cửa, hoặc vào mục "Lịch Giờ" để đặt buổi sáng chiếu Menu sáng, buổi chiều chiếu Menu chiều.',
         cta: 'Chỉnh giờ mở / tắt TV',
         action: 'hours' as const,
       },
       {
         title: '4. Kiểm tra xem TV ngoài quán có đang chiếu đúng không',
-        desc: 'Ở thẻ TV của quán, bấm "Chụp ảnh TV" để nhận ảnh chụp thật ngay tại quán (mất khoảng 10–60 giây) hoặc bấm "Xem thử TV" để xem trước vòng lặp video.',
+        desc: 'Ở thẻ TV của quán, bấm "Chụp ảnh TV" để nhận ảnh chụp thật ngay tại quán (mất khoảng 10–60 giây) hoặc bấm "Xem thử TV" để xem trước bộ menu.',
         cta: null,
         action: null,
       },
     ],
     adminSteps: [
       {
-        title: 'Bước 1 · Tạo Quán mới, chọn gói cước & cấp tài khoản Chủ quán',
-        desc: 'Vào mục "Quán" để thêm nhà hàng, gói thuê bao (Starter/Pro/Agency) và hạn mức TV. Sau đó vào "Báo Cáo & Agency" → "Cổng Khách Hàng" để tạo email/mật khẩu riêng cho chủ quán.',
+        title: 'Bước 1 · Tạo Quán mới, gắn Logo & cấp tài khoản Chủ quán',
+        desc: 'Vào mục "Quán" để thêm nhà hàng, tải logo thương hiệu quán và chọn gói thuê bao. Sau đó vào "Báo Cáo & Agency" → "Cổng Khách Hàng" để cấp tài khoản riêng.',
         cta: 'Mở danh sách Quán',
         action: 'venues' as const,
       },
@@ -90,6 +127,39 @@ const GUIDE_TEXT = {
     ownerTab: 'Je suis Restaurateur',
     adminTab: 'Je suis Admin TYM',
     doneBtn: 'Compris, commencer',
+    closeAria: 'Fermer',
+    demoBadge: 'Aperçu animé · 3 clics',
+    demoPause: 'Pause',
+    demoPlay: 'Lecture',
+    demoFrames: [
+      {
+        pill: '1 · Choisir média',
+        headline: 'Clic 1 : Choisissez une photo ou vidéo depuis votre cellulaire',
+        sub: 'Sans câble ni ordinateur — directement depuis votre iPhone ou Android.',
+        overlayBadge: '📱 Envoi de Menu_Nouveau_4K.mp4 vers la TV...',
+        flashTitle: null,
+        flashSub: null,
+        offlineBadge: null,
+      },
+      {
+        pill: '2 · Promo / Rupture',
+        headline: 'Clic 2 : Affichez un rabais ou plat épuisé en 10 secondes',
+        sub: 'Un bandeau élégant s’affiche par-dessus votre menu et s’efface automatiquement.',
+        overlayBadge: null,
+        flashTitle: '🔥 RABAIS -20 % HEURE DORÉE',
+        flashSub: 'Valide directement au comptoir jusqu’à 20 h !',
+        offlineBadge: null,
+      },
+      {
+        pill: '3 · Diffusion 24/7',
+        headline: 'Clic 3 : Lecture 100 % hors-ligne même sans Wi-Fi',
+        sub: 'Allumage automatique à l’ouverture et veille nocturne automatique.',
+        overlayBadge: null,
+        flashTitle: null,
+        flashSub: null,
+        offlineBadge: '✓ Enregistré sur la TV · Lecture 100 % Hors-Ligne',
+      },
+    ],
     ownerSteps: [
       {
         title: '1. Publier une nouvelle vidéo ou affiche sur la TV',
@@ -99,7 +169,7 @@ const GUIDE_TEXT = {
       },
       {
         title: '2. Plat épuisé ou promotion flash aujourd’hui ?',
-        desc: 'Ouvrez « Promos & Rupture » → écrivez 1 phrase simple (ex. « -20% pâtisseries jusqu’à 20h ») : l’IA rédige l’annonce bilingue FR–VI avec aperçu en direct.',
+        desc: 'Ouvrez « Promos & Rupture » → utilisez un modèle 1 clic ou écrivez 1 phrase : l’IA rédige l’annonce bilingue FR–VI avec aperçu en direct.',
         cta: 'Ouvrir Promos & IA',
         action: 'notice' as const,
       },
@@ -118,8 +188,8 @@ const GUIDE_TEXT = {
     ],
     adminSteps: [
       {
-        title: 'Étape 1 · Créer un resto, forfait & portail gérant',
-        desc: 'Créez le commerce dans « Restos » avec son forfait mensuel (Starter/Pro/Multi), puis créez son accès Portail Resto dans « Rapports & Agence ».',
+        title: 'Étape 1 · Créer un resto, logo & portail gérant',
+        desc: 'Créez le commerce dans « Restos » avec son logo et forfait mensuel, puis créez son accès Portail Resto dans « Rapports & Agence ».',
         cta: 'Ouvrir Restos',
         action: 'venues' as const,
       },
@@ -149,6 +219,39 @@ const GUIDE_TEXT = {
     ownerTab: 'I’m a Restaurant Owner',
     adminTab: 'I’m a TYM Admin',
     doneBtn: 'Got it, let’s start',
+    closeAria: 'Close',
+    demoBadge: '30-sec Interactive Demo',
+    demoPause: 'Pause',
+    demoPlay: 'Play',
+    demoFrames: [
+      {
+        pill: '1 · Pick File',
+        headline: 'Tap 1: Pick a dish photo or video straight from your phone',
+        sub: 'No cables or laptop needed — upload directly from iPhone or Android.',
+        overlayBadge: '📱 Pushing New_Menu_4K.mp4 to TV...',
+        flashTitle: null,
+        flashSub: null,
+        offlineBadge: null,
+      },
+      {
+        pill: '2 · Flash Promo',
+        headline: 'Tap 2: Flash a Sold-Out or 20% Off banner in 10 seconds',
+        sub: 'Floats cleanly over your live menu and auto-hides when your promo ends.',
+        overlayBadge: null,
+        flashTitle: '🔥 20% OFF GOLDEN HOUR SPECIAL',
+        flashSub: 'Valid at the counter until 8:00 PM today!',
+        offlineBadge: null,
+      },
+      {
+        pill: '3 · Runs 24/7',
+        headline: 'Tap 3: Cached locally — plays smoothly even without Wi-Fi',
+        sub: 'Auto-wakes at opening and sleeps overnight to protect your storefront TV.',
+        overlayBadge: null,
+        flashTitle: null,
+        flashSub: null,
+        offlineBadge: '✓ Cached on TV · 100% Offline Playback',
+      },
+    ],
     ownerSteps: [
       {
         title: '1. Push a new video or poster to your TV',
@@ -158,27 +261,27 @@ const GUIDE_TEXT = {
       },
       {
         title: '2. Sold out of a dish or running a today-only special?',
-        desc: 'Tap “Promos & Sold-Out” → type one casual sentence (e.g. “20% off pastries until 8 PM”), and AI drafts bilingual copy with a live TV preview.',
+        desc: 'Tap “Promos & Sold-Out” → pick a 1-tap preset or type one casual sentence, and AI drafts bilingual copy with a live TV preview.',
         cta: 'Open Promos & AI',
         action: 'notice' as const,
       },
       {
         title: '3. Auto-sleep at closing & swap Lunch / Dinner menus',
-        desc: 'Set Opening & Sleep Hours once so your TV rests overnight, or use “Schedules” to switch playlists by time of day.',
+        desc: 'Set Opening & Sleep Hours once so your TV rests overnight, or use “Hours” to switch menu loops by time of day.',
         cta: 'Edit Opening Hours',
         action: 'hours' as const,
       },
       {
         title: '4. Verify what’s live on your dining-room TV',
-        desc: 'Tap “Snap TV” on your screen card to get a live capture (10–60s) or “Preview TV” to inspect the playlist loop.',
+        desc: 'Tap “Snap TV” on your screen card to get a live capture (10–60s) or “Preview TV” to inspect the menu loop.',
         cta: null,
         action: null,
       },
     ],
     adminSteps: [
       {
-        title: 'Step 1 · Create Venue, Plan & Client Portal Account',
-        desc: 'Add the restaurant and monthly plan in “Venues”, then issue an isolated Client Portal email/password inside “Reports & Agency”.',
+        title: 'Step 1 · Create Venue, Logo & Client Portal Account',
+        desc: 'Add the restaurant, upload its brand logo and monthly plan in “Venues”, then issue an isolated Client Portal login inside “Reports & Agency”.',
         cta: 'Open Venues',
         action: 'venues' as const,
       },
@@ -220,18 +323,30 @@ const ADMIN_ICONS = [
 
 export function QuickGuideModal({ isAdmin, locale = 'vi', onClose, onAction }: Props) {
   const [roleView, setRoleView] = useState<'owner' | 'admin'>(isAdmin ? 'admin' : 'owner');
+  const [demoStep, setDemoStep] = useState(0);
+  const [demoPlaying, setDemoPlaying] = useState(true);
+
   const text = GUIDE_TEXT[locale];
   const steps = roleView === 'owner' ? text.ownerSteps : text.adminSteps;
   const icons = roleView === 'owner' ? OWNER_ICONS : ADMIN_ICONS;
+  const activeFrame = text.demoFrames[demoStep];
+
+  useEffect(() => {
+    if (!demoPlaying || roleView !== 'owner') return;
+    const id = window.setInterval(() => {
+      setDemoStep((prev) => (prev + 1) % 3);
+    }, 3600);
+    return () => window.clearInterval(id);
+  }, [demoPlaying, roleView]);
 
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-3 backdrop-blur-sm sm:p-4"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-[#D4A853]/40 bg-[#11151C] p-5 shadow-2xl sm:p-6 space-y-5"
+        className="max-h-[92vh] w-full max-w-2xl space-y-5 overflow-y-auto rounded-2xl border border-[#D4A853]/40 bg-[#11151C] p-4 shadow-2xl sm:p-6"
       >
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">
@@ -246,8 +361,8 @@ export function QuickGuideModal({ isAdmin, locale = 'vi', onClose, onAction }: P
           <button
             type="button"
             onClick={onClose}
-            aria-label="Đóng"
-            className="flex h-9 w-9 items-center justify-center rounded-lg text-zinc-400 hover:bg-white/10 hover:text-white"
+            aria-label={text.closeAria}
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-zinc-400 hover:bg-white/10 hover:text-white"
           >
             <X className="h-4 w-4" />
           </button>
@@ -258,28 +373,116 @@ export function QuickGuideModal({ isAdmin, locale = 'vi', onClose, onAction }: P
           <button
             type="button"
             onClick={() => setRoleView('owner')}
-            className={`inline-flex min-h-[42px] items-center justify-center gap-2 rounded-lg text-xs font-bold transition ${
+            className={`inline-flex min-h-[42px] items-center justify-center gap-2 rounded-lg px-2 text-xs font-bold transition ${
               roleView === 'owner'
                 ? 'bg-[#D4A853]/20 text-[#F5DFAC] ring-1 ring-[#D4A853]/40'
                 : 'text-zinc-400 hover:text-white'
             }`}
           >
-            <Building2 className="h-4 w-4" />
-            {text.ownerTab}
+            <Building2 className="h-4 w-4 shrink-0" />
+            <span className="truncate">{text.ownerTab}</span>
           </button>
           <button
             type="button"
             onClick={() => setRoleView('admin')}
-            className={`inline-flex min-h-[42px] items-center justify-center gap-2 rounded-lg text-xs font-bold transition ${
+            className={`inline-flex min-h-[42px] items-center justify-center gap-2 rounded-lg px-2 text-xs font-bold transition ${
               roleView === 'admin'
                 ? 'bg-[#D4A853]/20 text-[#F5DFAC] ring-1 ring-[#D4A853]/40'
                 : 'text-zinc-400 hover:text-white'
             }`}
           >
-            <ShieldCheck className="h-4 w-4" />
-            {text.adminTab}
+            <ShieldCheck className="h-4 w-4 shrink-0" />
+            <span className="truncate">{text.adminTab}</span>
           </button>
         </div>
+
+        {/* Interactive Animated 30-Second Visual Walkthrough (Owner View) */}
+        {roleView === 'owner' && (
+          <div className="space-y-3 rounded-2xl border border-[#D4A853]/30 bg-[#090B0F] p-3.5 sm:p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#F5DFAC]">
+                <Smartphone className="h-3.5 w-3.5 text-[#D4A853]" />
+                {text.demoBadge}
+              </span>
+              <button
+                type="button"
+                onClick={() => setDemoPlaying((v) => !v)}
+                className="inline-flex items-center gap-1 rounded-lg border border-white/12 bg-[#11151C] px-2.5 py-1 text-[11px] font-semibold text-zinc-300 hover:border-[#D4A853]/40 hover:text-white"
+              >
+                {demoPlaying ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
+                {demoPlaying ? text.demoPause : text.demoPlay}
+              </button>
+            </div>
+
+            <div className="grid items-center gap-3.5 sm:grid-cols-12">
+              {/* Glowing Simulated TV showing real Menu + live step transitions */}
+              <div className="tym-tv-stage relative aspect-video overflow-hidden rounded-xl border-[4px] border-zinc-800 bg-black shadow-xl ring-1 ring-white/15 sm:col-span-6">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/showcase-menu-16x9.jpg"
+                  alt="TV Menu Walkthrough"
+                  className="h-full w-full object-cover opacity-90"
+                />
+
+                {activeFrame.overlayBadge && (
+                  <div className="absolute inset-0 flex items-center justify-center bg-black/55 p-3 backdrop-blur-[1px]">
+                    <span className="inline-flex items-center gap-1.5 rounded-xl border border-[#D4A853]/70 bg-[#14110B]/95 px-3 py-2 text-[11px] font-extrabold text-[#F5DFAC] shadow-xl">
+                      <UploadCloud className="h-3.5 w-3.5 shrink-0 animate-bounce text-[#D4A853]" />
+                      {activeFrame.overlayBadge}
+                    </span>
+                  </div>
+                )}
+
+                {activeFrame.flashTitle && (
+                  <div className="absolute inset-x-2.5 top-2.5 rounded-xl border border-[#D4A853]/85 bg-[#14110B]/95 px-2.5 py-2 text-center shadow-2xl">
+                    <p className="text-[10px] font-extrabold uppercase tracking-wide text-[#F5DFAC]">
+                      {activeFrame.flashTitle}
+                    </p>
+                    {activeFrame.flashSub && (
+                      <p className="mt-0.5 text-[9px] text-white">{activeFrame.flashSub}</p>
+                    )}
+                  </div>
+                )}
+
+                {activeFrame.offlineBadge && (
+                  <div className="absolute inset-x-2.5 bottom-2.5 flex justify-center">
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/60 bg-emerald-950/95 px-3 py-1 text-[10px] font-extrabold text-white shadow-xl">
+                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                      {activeFrame.offlineBadge}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              {/* Step Description & Interactive Step Pills */}
+              <div className="space-y-2.5 sm:col-span-6">
+                <div className="flex flex-wrap gap-1.5">
+                  {text.demoFrames.map((f, i) => (
+                    <button
+                      key={f.pill}
+                      type="button"
+                      onClick={() => {
+                        setDemoStep(i);
+                        setDemoPlaying(false);
+                      }}
+                      className={`rounded-lg px-2 py-1 text-[11px] font-bold transition ${
+                        demoStep === i
+                          ? 'bg-[#D4A853] text-black shadow-sm'
+                          : 'border border-white/10 bg-[#11151C] text-zinc-400 hover:text-white'
+                      }`}
+                    >
+                      {f.pill}
+                    </button>
+                  ))}
+                </div>
+                <p className="text-xs font-extrabold leading-snug text-white sm:text-sm">
+                  {activeFrame.headline}
+                </p>
+                <p className="text-xs leading-relaxed text-zinc-400">{activeFrame.sub}</p>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Steps */}
         <div className="space-y-3">

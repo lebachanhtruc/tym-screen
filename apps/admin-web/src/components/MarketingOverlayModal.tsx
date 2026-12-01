@@ -12,10 +12,14 @@ import {
   Power,
 } from 'lucide-react';
 import type { FlashNoticeConfig, OverlayConfig, Screen } from '@/lib/types';
+import type { StudioLocale } from '@/lib/i18n';
 import { MiniTvPreview } from './MiniTvPreview';
 
 interface Props {
   screen: Screen;
+  locale?: StudioLocale;
+  venueName?: string | null;
+  venueLogoUrl?: string | null;
   backdropUrl?: string | null;
   backdropMediaType?: 'video' | 'image';
   onClose: () => void;
@@ -27,47 +31,278 @@ interface Props {
 
 type ModalTab = 'flash' | 'qr' | 'ticker';
 
-const QUICK_PRESETS: {
+interface QuickPreset {
   label: string;
   emoji: string;
   title: string;
   message: string;
   theme: 'gold' | 'urgent' | 'emerald';
   mode: 'banner' | 'fullscreen';
-}[] = [
-  {
-    emoji: '🚫',
-    label: 'Hết món tạm thời',
-    title: 'TẠM HẾT MÓN ĐẶC BIỆT',
-    message: 'Bếp đang làm mẻ mới · Xin cảm ơn quý khách đã thông cảm!',
-    theme: 'urgent',
-    mode: 'banner',
+}
+
+const MARKETING_COPY = {
+  vi: {
+    title: 'Khuyến Mãi, Hết Món & Mã QR',
+    subtitleSuffix: 'Xem trực tiếp trên hình TV trước khi phát',
+    closeAria: 'Đóng',
+    previewHint: 'TV ngoài quán sẽ hiện y hệt hình mô phỏng này sau khi bấm Lưu.',
+    tabFlashShort: 'Hết món',
+    tabFlashFull: 'Hết món & Sale',
+    tabQr: 'Mã QR',
+    tabTicker: 'Chữ chạy',
+    presetsTitle: 'Bấm 1 chạm chọn mẫu nhanh:',
+    presets: [
+      {
+        emoji: '🚫',
+        label: 'Hết món tạm thời',
+        title: 'TẠM HẾT MÓN ĐẶC BIỆT',
+        message: 'Bếp đang làm mẻ mới · Xin cảm ơn quý khách đã thông cảm!',
+        theme: 'urgent',
+        mode: 'banner',
+      },
+      {
+        emoji: '🔥',
+        label: 'Giảm 20% cuối ngày',
+        title: 'GIẢM 20% GIỜ VÀNG HÔM NAY',
+        message: 'Áp dụng trực tiếp tại quầy cho đến hết giờ mở cửa!',
+        theme: 'gold',
+        mode: 'banner',
+      },
+      {
+        emoji: '🌙',
+        label: 'Đóng cửa sớm',
+        title: 'HÔM NAY QUÁN ĐÓNG CỬA SỚM LÚC 18:00',
+        message: 'Cảm ơn quý khách đã ủng hộ · Hẹn gặp lại ngày mai!',
+        theme: 'urgent',
+        mode: 'fullscreen',
+      },
+    ] as QuickPreset[],
+    aiTitle: 'Hoặc gõ 1 câu tự nhiên — AI tự viết song ngữ Pháp–Việt:',
+    aiPlaceholder: 'VD: Giảm 20% bánh ngọt từ 17h tới 20h...',
+    aiWriting: 'Đang viết...',
+    aiBtn: 'AI Viết Hộ',
+    aiError: 'Không tạo được gợi ý AI.',
+    aiConnError: 'Lỗi kết nối tới trợ lý AI.',
+    aiSuccess: 'AI đã viết sẵn song ngữ — bạn xem trên hình TV rồi bấm Lưu nhé!',
+    flashStatusLabel: 'Trạng thái bảng thông báo trên TV',
+    flashOn: 'ĐANG HIỆN TRÊN TV',
+    flashOff: 'Đang tắt',
+    flashTitlePh: 'Dòng chữ lớn (VD: GIẢM 20% BÁNH CUỐI NGÀY)',
+    flashMsgPh: 'Dòng giải thích ngắn (không bắt buộc)',
+    themeGold: 'Màu Vàng (Sale)',
+    themeUrgent: 'Màu Đỏ (Hết món)',
+    themeEmerald: 'Màu Xanh (Món mới)',
+    modeBanner: 'Dải nhỏ phía trên',
+    modeFull: 'Lớn toàn màn hình',
+    expNone: 'Tự tắt: Không hẹn',
+    exp30: 'Tự tắt: 30 phút',
+    exp60: 'Tự tắt: 1 tiếng',
+    exp120: 'Tự tắt: 2 tiếng',
+    exp240: 'Tự tắt: 4 tiếng',
+    qrTitle: 'Hiện Mã QR Góc Màn Hình TV',
+    qrDesc:
+      'Khách giơ điện thoại quét để xem Menu, đặt Uber Eats hoặc đánh giá Google 5★ — hệ thống tự đếm lượt quét!',
+    qrOn: 'ĐANG HIỆN',
+    qrOff: 'Đang ẩn',
+    qrUrlLabel: 'Đường link khi khách quét mã QR',
+    qrUrlPh: 'https://website-hoac-google-review-cua-quan.ca',
+    qrCtaLabel: 'Chữ mời khách dưới mã QR',
+    qrCtaDefault: 'Quét xem Menu & Đánh giá 5★',
+    qrCtaPh: 'Quét xem Menu / Đánh giá 5★',
+    qrPosLabel: 'Vị trí trên màn hình TV',
+    qrPosBR: 'Góc dưới bên phải',
+    qrPosBL: 'Góc dưới bên trái',
+    qrPosTR: 'Góc trên bên phải',
+    tickerTitle: 'Dòng Chữ Chạy Ngang Dưới Đáy TV',
+    tickerDesc:
+      'Rất hợp để hiện mật khẩu Wi-Fi miễn phí, số điện thoại đặt tiệc hoặc lời chào khách.',
+    tickerOn: 'ĐANG CHẠY',
+    tickerOff: 'Đang tắt',
+    tickerPh: 'VD: Chào mừng quý khách · Free Wi-Fi tại quầy · Nhận đặt tiệc gia đình & công ty!',
+    clearFlashBtn: 'Tắt nhanh thông báo',
+    cancel: 'Hủy',
+    saving: 'Đang đẩy lên TV...',
+    saveBtn: 'Lưu & Phát Lên TV Ngay',
   },
-  {
-    emoji: '🔥',
-    label: 'Giảm 20% cuối ngày',
-    title: 'GIẢM 20% GIỜ VÀNG HÔM NAY',
-    message: 'Áp dụng trực tiếp tại quầy cho đến hết giờ mở cửa!',
-    theme: 'gold',
-    mode: 'banner',
+  fr: {
+    title: 'Promotions, Rupture & Code QR',
+    subtitleSuffix: 'Aperçu en direct sur l’écran TV avant diffusion',
+    closeAria: 'Fermer',
+    previewHint: 'Votre TV en salle affichera exactement cet aperçu après enregistrement.',
+    tabFlashShort: 'Promos',
+    tabFlashFull: 'Promos & Rupture',
+    tabQr: 'Code QR',
+    tabTicker: 'Bandeau',
+    presetsTitle: 'Modèles rapides en 1 clic :',
+    presets: [
+      {
+        emoji: '🚫',
+        label: 'Plat épuisé',
+        title: 'PLAT SPÉCIAL TEMPORAIREMENT ÉPUISÉ',
+        message: 'Nouvelle fournée en préparation · Merci de votre patience !',
+        theme: 'urgent',
+        mode: 'banner',
+      },
+      {
+        emoji: '🔥',
+        label: '-20 % fin de journée',
+        title: 'RABAIS -20 % HEURE DORÉE AUJOURD’HUI',
+        message: 'Valide directement au comptoir jusqu’à la fermeture !',
+        theme: 'gold',
+        mode: 'banner',
+      },
+      {
+        emoji: '🌙',
+        label: 'Fermeture tôt',
+        title: 'FERMETURE EXCEPTIONNELLE À 18 H',
+        message: 'Merci pour votre visite · À demain dès l’ouverture !',
+        theme: 'urgent',
+        mode: 'fullscreen',
+      },
+    ] as QuickPreset[],
+    aiTitle: 'Ou écrivez 1 phrase simple — l’IA rédige en FR/EN/VI :',
+    aiPlaceholder: 'Ex. : Rabais 20 % sur les pâtisseries de 17 h à 20 h...',
+    aiWriting: 'Rédaction...',
+    aiBtn: 'Rédiger par IA',
+    aiError: 'Impossible de générer le texte IA.',
+    aiConnError: 'Erreur de connexion avec l’assistant IA.',
+    aiSuccess: 'Texte prêt ! Vérifiez l’aperçu TV puis cliquez sur Enregistrer.',
+    flashStatusLabel: 'Affichage du bandeau sur la TV',
+    flashOn: 'ACTIF SUR LA TV',
+    flashOff: 'Désactivé',
+    flashTitlePh: 'Titre principal (ex. : RABAIS -20 % AUJOURD’HUI)',
+    flashMsgPh: 'Sous-titre court (optionnel)',
+    themeGold: 'Or (Promotion)',
+    themeUrgent: 'Rouge (Rupture)',
+    themeEmerald: 'Vert (Nouveauté)',
+    modeBanner: 'Bandeau en haut',
+    modeFull: 'Plein écran',
+    expNone: 'Fin auto : Aucune',
+    exp30: 'Fin auto : 30 min',
+    exp60: 'Fin auto : 1 heure',
+    exp120: 'Fin auto : 2 heures',
+    exp240: 'Fin auto : 4 heures',
+    qrTitle: 'Code QR dans un coin de la TV',
+    qrDesc:
+      'Vos clients scannent pour voir le menu, commander ou laisser un avis Google 5★ — les scans sont comptés automatiquement !',
+    qrOn: 'VISIBLE',
+    qrOff: 'Masqué',
+    qrUrlLabel: 'Lien ouvert lors du scan QR',
+    qrUrlPh: 'https://votre-menu-ou-avis-google.ca',
+    qrCtaLabel: 'Texte sous le code QR',
+    qrCtaDefault: 'Scanner Menu & Avis 5★',
+    qrCtaPh: 'Menu en ligne / Avis 5★',
+    qrPosLabel: 'Position sur la TV',
+    qrPosBR: 'Bas à droite',
+    qrPosBL: 'Bas à gauche',
+    qrPosTR: 'Haut à droite',
+    tickerTitle: 'Texte défilant au bas de la TV',
+    tickerDesc:
+      'Idéal pour partager le Wi-Fi gratuit, le numéro de commande traiteur ou un mot de bienvenue.',
+    tickerOn: 'ACTIF',
+    tickerOff: 'Désactivé',
+    tickerPh: 'Ex. : Bienvenue · Wi-Fi gratuit au comptoir · Commandes traiteur disponibles !',
+    clearFlashBtn: 'Retirer l’annonce',
+    cancel: 'Annuler',
+    saving: 'Envoi vers la TV...',
+    saveBtn: 'Enregistrer & Diffuser',
   },
-  {
-    emoji: '🌙',
-    label: 'Đóng cửa sớm',
-    title: 'HÔM NAY QUÁN ĐÓNG CỬA SỚM LÚC 18:00',
-    message: 'Cảm ơn quý khách đã ủng hộ · Hẹn gặp lại ngày mai!',
-    theme: 'urgent',
-    mode: 'fullscreen',
+  en: {
+    title: 'Promos, Sold-Out & QR Code',
+    subtitleSuffix: 'Preview directly on your TV screen before pushing live',
+    closeAria: 'Close',
+    previewHint: 'Your dining-room TV will display this exact layout once saved.',
+    tabFlashShort: 'Promos',
+    tabFlashFull: 'Promos & Sold-Out',
+    tabQr: 'QR Code',
+    tabTicker: 'Ticker',
+    presetsTitle: '1-tap restaurant presets:',
+    presets: [
+      {
+        emoji: '🚫',
+        label: 'Item Sold Out',
+        title: 'TODAY’S SPECIAL SOLD OUT',
+        message: 'Fresh batch coming soon · Thank you for understanding!',
+        theme: 'urgent',
+        mode: 'banner',
+      },
+      {
+        emoji: '🔥',
+        label: '20% Off Happy Hour',
+        title: '20% OFF GOLDEN HOUR SPECIAL',
+        message: 'Available at the counter until closing time today!',
+        theme: 'gold',
+        mode: 'banner',
+      },
+      {
+        emoji: '🌙',
+        label: 'Closing Early',
+        title: 'CLOSING EARLY TODAY AT 6:00 PM',
+        message: 'Thank you for visiting · See you tomorrow!',
+        theme: 'urgent',
+        mode: 'fullscreen',
+      },
+    ] as QuickPreset[],
+    aiTitle: 'Or type 1 casual sentence — AI drafts bilingual copy:',
+    aiPlaceholder: 'e.g. 20% off all pastries from 5 PM to 8 PM...',
+    aiWriting: 'Drafting...',
+    aiBtn: 'AI Draft',
+    aiError: 'Could not generate AI suggestion.',
+    aiConnError: 'Could not connect to AI assistant.',
+    aiSuccess: 'AI draft ready — preview on the TV and tap Save!',
+    flashStatusLabel: 'TV Notice Visibility',
+    flashOn: 'LIVE ON TV',
+    flashOff: 'Off',
+    flashTitlePh: 'Main headline (e.g. 20% OFF PASTRIES TODAY)',
+    flashMsgPh: 'Short subtitle (optional)',
+    themeGold: 'Gold (Promo)',
+    themeUrgent: 'Red (Sold-Out)',
+    themeEmerald: 'Green (New Item)',
+    modeBanner: 'Top floating strip',
+    modeFull: 'Full-screen card',
+    expNone: 'Auto-hide: Never',
+    exp30: 'Auto-hide: 30 min',
+    exp60: 'Auto-hide: 1 hour',
+    exp120: 'Auto-hide: 2 hours',
+    exp240: 'Auto-hide: 4 hours',
+    qrTitle: 'Corner Scannable QR Code',
+    qrDesc:
+      'Let guests scan for your online menu, delivery, or 5★ Google Reviews — every scan is tracked automatically!',
+    qrOn: 'VISIBLE',
+    qrOff: 'Hidden',
+    qrUrlLabel: 'Destination link when scanned',
+    qrUrlPh: 'https://your-shop-menu-or-google-review.ca',
+    qrCtaLabel: 'Short label under QR',
+    qrCtaDefault: 'Scan Menu & 5★ Review',
+    qrCtaPh: 'Order Online / 5★ Review',
+    qrPosLabel: 'Corner position on TV',
+    qrPosBR: 'Bottom right',
+    qrPosBL: 'Bottom left',
+    qrPosTR: 'Top right',
+    tickerTitle: 'Bottom Scrolling Ticker Bar',
+    tickerDesc:
+      'Great for free shop Wi-Fi info, catering phone number, or a warm daily welcome.',
+    tickerOn: 'RUNNING',
+    tickerOff: 'Off',
+    tickerPh: 'e.g. Welcome! Free Wi-Fi at counter · Catering orders available!',
+    clearFlashBtn: 'Clear Notice',
+    cancel: 'Cancel',
+    saving: 'Pushing to TV...',
+    saveBtn: 'Save & Push to TV',
   },
-];
+} as const;
 
 export function MarketingOverlayModal({
   screen,
+  locale = 'vi',
+  venueName,
+  venueLogoUrl,
   backdropUrl,
   backdropMediaType = 'image',
   onClose,
   onSave,
 }: Props) {
+  const copy = MARKETING_COPY[locale];
   const fn = screen.flashNotice;
   const ov = screen.overlayConfig;
 
@@ -82,7 +317,7 @@ export function MarketingOverlayModal({
 
   const [qrEnabled, setQrEnabled] = useState(Boolean(ov?.qrEnabled));
   const [qrUrl, setQrUrl] = useState(ov?.qrUrl || '');
-  const [qrLabel, setQrLabel] = useState(ov?.qrLabel || 'Quét xem Menu & Đánh giá 5★');
+  const [qrLabel, setQrLabel] = useState(ov?.qrLabel || copy.qrCtaDefault);
   const [qrPosition, setQrPosition] = useState<'bottom-right' | 'bottom-left' | 'top-right'>(
     ov?.qrPosition || 'bottom-right'
   );
@@ -116,7 +351,7 @@ export function MarketingOverlayModal({
         error?: string;
       };
       if (!res.ok || !data.plan) {
-        setAiNote(data.error || 'Không tạo được gợi ý AI.');
+        setAiNote(data.error || copy.aiError);
         return;
       }
       if (data.plan.flashNotice) {
@@ -136,9 +371,9 @@ export function MarketingOverlayModal({
         setTickerEnabled(Boolean(pov.tickerEnabled));
         if (pov.tickerText) setTickerText(pov.tickerText);
       }
-      setAiNote(data.plan.summary || 'AI đã viết sẵn song ngữ — bạn xem trên hình TV rồi bấm Lưu nhé!');
+      setAiNote(data.plan.summary || copy.aiSuccess);
     } catch {
-      setAiNote('Lỗi kết nối tới trợ lý AI.');
+      setAiNote(copy.aiConnError);
     } finally {
       setAiLoading(false);
     }
@@ -216,18 +451,16 @@ export function MarketingOverlayModal({
               <Megaphone className="h-4 w-4" />
             </div>
             <div>
-              <h3 className="text-base font-extrabold text-white">
-                Khuyến Mãi, Hết Món &amp; Mã QR
-              </h3>
+              <h3 className="text-base font-extrabold text-white">{copy.title}</h3>
               <p className="text-xs text-zinc-400">
-                {screen.name} · Xem trực tiếp trên hình TV trước khi phát
+                {screen.name} · {copy.subtitleSuffix}
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Đóng"
+            aria-label={copy.closeAria}
             className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-zinc-400 hover:bg-white/10 hover:text-white"
           >
             <X className="h-4 w-4" />
@@ -240,14 +473,15 @@ export function MarketingOverlayModal({
             <MiniTvPreview
               screenName={screen.name}
               orientationDeg={screen.orientationDeg}
+              venueName={venueName}
+              venueLogoUrl={venueLogoUrl}
+              locale={locale}
               backdropUrl={resolvedBackdrop}
               backdropMediaType={resolvedMediaType}
               flashNotice={previewFlash}
               overlayConfig={previewOverlay}
             />
-            <p className="mt-2.5 text-center text-[11px] text-zinc-400">
-              TV ngoài quán sẽ hiện y hệt hình mô phỏng này sau khi bấm Lưu.
-            </p>
+            <p className="mt-2.5 text-center text-[11px] text-zinc-400">{copy.previewHint}</p>
           </div>
 
           {/* 3-TAB FOCUSED CONTROLS (Zero overwhelm for non-tech owners!) */}
@@ -264,8 +498,8 @@ export function MarketingOverlayModal({
                 }`}
               >
                 <Zap className="h-3.5 w-3.5 shrink-0" />
-                <span className="truncate sm:hidden">Hết món</span>
-                <span className="hidden truncate sm:inline">Hết món &amp; Sale</span>
+                <span className="truncate sm:hidden">{copy.tabFlashShort}</span>
+                <span className="hidden truncate sm:inline">{copy.tabFlashFull}</span>
                 {flashEnabled && (
                   <span
                     className={`h-2 w-2 shrink-0 rounded-full ${
@@ -284,7 +518,7 @@ export function MarketingOverlayModal({
                 }`}
               >
                 <QrCode className="h-3.5 w-3.5 shrink-0" />
-                <span className="truncate">Mã QR</span>
+                <span className="truncate">{copy.tabQr}</span>
                 {qrEnabled && (
                   <span
                     className={`h-2 w-2 shrink-0 rounded-full ${
@@ -303,7 +537,7 @@ export function MarketingOverlayModal({
                 }`}
               >
                 <Type className="h-3.5 w-3.5 shrink-0" />
-                <span className="truncate">Chữ chạy</span>
+                <span className="truncate">{copy.tabTicker}</span>
                 {tickerEnabled && (
                   <span
                     className={`h-2 w-2 shrink-0 rounded-full ${
@@ -319,11 +553,9 @@ export function MarketingOverlayModal({
               <div className="space-y-3.5">
                 {/* 3 Big 1-Tap Restaurant Presets */}
                 <div className="space-y-2">
-                  <p className="text-xs font-bold text-zinc-200">
-                    Bấm 1 chạm chọn mẫu nhanh:
-                  </p>
+                  <p className="text-xs font-bold text-zinc-200">{copy.presetsTitle}</p>
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                    {QUICK_PRESETS.map((p) => (
+                    {copy.presets.map((p) => (
                       <button
                         key={p.label}
                         type="button"
@@ -347,7 +579,7 @@ export function MarketingOverlayModal({
                 <div className="space-y-2 rounded-2xl border border-[#D4A853]/30 bg-[#D4A853]/8 p-3.5">
                   <p className="flex items-center gap-1.5 text-xs font-bold text-[#F5DFAC]">
                     <Sparkles className="h-3.5 w-3.5 text-[#D4A853]" />
-                    Hoặc gõ 1 câu tự nhiên — AI tự viết song ngữ Pháp–Việt:
+                    {copy.aiTitle}
                   </p>
                   <div className="flex flex-col gap-2 sm:flex-row">
                     <input
@@ -360,7 +592,7 @@ export function MarketingOverlayModal({
                           void handleAskAi();
                         }
                       }}
-                      placeholder="VD: Giảm 20% bánh ngọt từ 17h tới 20h..."
+                      placeholder={copy.aiPlaceholder}
                       className="min-h-[42px] min-w-0 flex-1 rounded-xl border border-white/12 bg-[#090B0F] px-3 py-2 text-xs text-white placeholder-zinc-400 outline-none focus:border-[#D4A853]"
                     />
                     <button
@@ -370,7 +602,7 @@ export function MarketingOverlayModal({
                       className="inline-flex min-h-[42px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#D4A853] px-4 py-2 text-xs font-bold text-black hover:bg-[#E8C77B] disabled:opacity-50"
                     >
                       {aiLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
-                      {aiLoading ? 'Đang viết...' : 'AI Viết Hộ'}
+                      {aiLoading ? copy.aiWriting : copy.aiBtn}
                     </button>
                   </div>
                   {aiNote && <p className="text-xs text-emerald-300">{aiNote}</p>}
@@ -379,9 +611,7 @@ export function MarketingOverlayModal({
                 {/* Clean Status Switch + Text Inputs */}
                 <div className="space-y-3 rounded-2xl border border-white/10 bg-[#090B0F] p-4">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-white">
-                      Trạng thái bảng thông báo trên TV
-                    </span>
+                    <span className="text-xs font-bold text-white">{copy.flashStatusLabel}</span>
                     <button
                       type="button"
                       onClick={() => setFlashEnabled((v) => !v)}
@@ -392,7 +622,7 @@ export function MarketingOverlayModal({
                       }`}
                     >
                       <Power className="h-3.5 w-3.5" />
-                      {flashEnabled ? 'ĐANG HIỆN TRÊN TV' : 'Đang tắt'}
+                      {flashEnabled ? copy.flashOn : copy.flashOff}
                     </button>
                   </div>
 
@@ -403,14 +633,14 @@ export function MarketingOverlayModal({
                       setFlashTitle(e.target.value);
                       if (e.target.value.trim() && !flashEnabled) setFlashEnabled(true);
                     }}
-                    placeholder="Dòng chữ lớn (VD: GIẢM 20% BÁNH CUỐI NGÀY)"
+                    placeholder={copy.flashTitlePh}
                     className="min-h-[42px] w-full rounded-xl border border-white/12 bg-[#11151C] px-3.5 py-2 text-xs font-bold text-white placeholder-zinc-500 outline-none focus:border-[#D4A853]"
                   />
                   <input
                     type="text"
                     value={flashMessage}
                     onChange={(e) => setFlashMessage(e.target.value)}
-                    placeholder="Dòng giải thích ngắn (không bắt buộc)"
+                    placeholder={copy.flashMsgPh}
                     className="min-h-[42px] w-full rounded-xl border border-white/12 bg-[#11151C] px-3.5 py-2 text-xs text-white placeholder-zinc-500 outline-none focus:border-[#D4A853]"
                   />
 
@@ -420,28 +650,28 @@ export function MarketingOverlayModal({
                       onChange={(e) => setFlashTheme(e.target.value as 'gold' | 'urgent' | 'emerald')}
                       className="min-h-[40px] rounded-xl border border-white/12 bg-[#11151C] px-3 py-2 text-xs text-white outline-none focus:border-[#D4A853]"
                     >
-                      <option value="gold">Màu Vàng (Sale)</option>
-                      <option value="urgent">Màu Đỏ (Hết món)</option>
-                      <option value="emerald">Màu Xanh (Món mới)</option>
+                      <option value="gold">{copy.themeGold}</option>
+                      <option value="urgent">{copy.themeUrgent}</option>
+                      <option value="emerald">{copy.themeEmerald}</option>
                     </select>
                     <select
                       value={flashMode}
                       onChange={(e) => setFlashMode(e.target.value as 'banner' | 'fullscreen')}
                       className="min-h-[40px] rounded-xl border border-white/12 bg-[#11151C] px-3 py-2 text-xs text-white outline-none focus:border-[#D4A853]"
                     >
-                      <option value="banner">Dải nhỏ phía trên</option>
-                      <option value="fullscreen">Lớn toàn màn hình</option>
+                      <option value="banner">{copy.modeBanner}</option>
+                      <option value="fullscreen">{copy.modeFull}</option>
                     </select>
                     <select
                       value={expireMinutes}
                       onChange={(e) => setExpireMinutes(Number(e.target.value))}
                       className="min-h-[40px] rounded-xl border border-white/12 bg-[#11151C] px-3 py-2 text-xs text-white outline-none focus:border-[#D4A853]"
                     >
-                      <option value={0}>Tự tắt: Không hẹn</option>
-                      <option value={30}>Tự tắt: 30 phút</option>
-                      <option value={60}>Tự tắt: 1 tiếng</option>
-                      <option value={120}>Tự tắt: 2 tiếng</option>
-                      <option value={240}>Tự tắt: 4 tiếng</option>
+                      <option value={0}>{copy.expNone}</option>
+                      <option value={30}>{copy.exp30}</option>
+                      <option value={60}>{copy.exp60}</option>
+                      <option value={120}>{copy.exp120}</option>
+                      <option value={240}>{copy.exp240}</option>
                     </select>
                   </div>
                 </div>
@@ -453,10 +683,8 @@ export function MarketingOverlayModal({
               <div className="space-y-3.5 rounded-2xl border border-white/10 bg-[#090B0F] p-4">
                 <div className="flex items-center justify-between gap-2">
                   <div>
-                    <h4 className="text-sm font-bold text-white">Hiện Mã QR Góc Màn Hình TV</h4>
-                    <p className="text-xs text-zinc-400">
-                      Khách giơ điện thoại quét để xem Menu, đặt Uber Eats hoặc đánh giá Google 5★ — hệ thống tự đếm lượt quét!
-                    </p>
+                    <h4 className="text-sm font-bold text-white">{copy.qrTitle}</h4>
+                    <p className="text-xs text-zinc-400">{copy.qrDesc}</p>
                   </div>
                   <button
                     type="button"
@@ -468,13 +696,13 @@ export function MarketingOverlayModal({
                     }`}
                   >
                     <Power className="h-3.5 w-3.5" />
-                    {qrEnabled ? 'ĐANG HIỆN' : 'Đang ẩn'}
+                    {qrEnabled ? copy.qrOn : copy.qrOff}
                   </button>
                 </div>
 
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-zinc-300">
-                    Đường link khi khách quét mã QR
+                    {copy.qrUrlLabel}
                   </label>
                   <input
                     type="url"
@@ -483,7 +711,7 @@ export function MarketingOverlayModal({
                       setQrUrl(e.target.value);
                       if (e.target.value.trim() && !qrEnabled) setQrEnabled(true);
                     }}
-                    placeholder="https://website-hoac-google-review-cua-quan.ca"
+                    placeholder={copy.qrUrlPh}
                     className="min-h-[42px] w-full rounded-xl border border-white/12 bg-[#11151C] px-3.5 py-2 text-xs text-white placeholder-zinc-500 outline-none focus:border-[#D4A853]"
                   />
                 </div>
@@ -491,19 +719,19 @@ export function MarketingOverlayModal({
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
                     <label className="mb-1 block text-xs font-semibold text-zinc-300">
-                      Chữ mời khách dưới mã QR
+                      {copy.qrCtaLabel}
                     </label>
                     <input
                       type="text"
                       value={qrLabel}
                       onChange={(e) => setQrLabel(e.target.value)}
-                      placeholder="Quét xem Menu / Đánh giá 5★"
+                      placeholder={copy.qrCtaPh}
                       className="min-h-[42px] w-full rounded-xl border border-white/12 bg-[#11151C] px-3.5 py-2 text-xs text-white placeholder-zinc-500 outline-none focus:border-[#D4A853]"
                     />
                   </div>
                   <div>
                     <label className="mb-1 block text-xs font-semibold text-zinc-300">
-                      Vị trí trên màn hình TV
+                      {copy.qrPosLabel}
                     </label>
                     <select
                       value={qrPosition}
@@ -512,9 +740,9 @@ export function MarketingOverlayModal({
                       }
                       className="min-h-[42px] w-full rounded-xl border border-white/12 bg-[#11151C] px-3 py-2 text-xs text-white outline-none focus:border-[#D4A853]"
                     >
-                      <option value="bottom-right">Góc dưới bên phải</option>
-                      <option value="bottom-left">Góc dưới bên trái</option>
-                      <option value="top-right">Góc trên bên phải</option>
+                      <option value="bottom-right">{copy.qrPosBR}</option>
+                      <option value="bottom-left">{copy.qrPosBL}</option>
+                      <option value="top-right">{copy.qrPosTR}</option>
                     </select>
                   </div>
                 </div>
@@ -526,10 +754,8 @@ export function MarketingOverlayModal({
               <div className="space-y-3.5 rounded-2xl border border-white/10 bg-[#090B0F] p-4">
                 <div className="flex items-center justify-between gap-2">
                   <div>
-                    <h4 className="text-sm font-bold text-white">Dòng Chữ Chạy Ngang Dưới Đáy TV</h4>
-                    <p className="text-xs text-zinc-400">
-                      Rất hợp để hiện mật khẩu Wi-Fi miễn phí, số điện thoại đặt tiệc hoặc lời chào khách.
-                    </p>
+                    <h4 className="text-sm font-bold text-white">{copy.tickerTitle}</h4>
+                    <p className="text-xs text-zinc-400">{copy.tickerDesc}</p>
                   </div>
                   <button
                     type="button"
@@ -541,7 +767,7 @@ export function MarketingOverlayModal({
                     }`}
                   >
                     <Power className="h-3.5 w-3.5" />
-                    {tickerEnabled ? 'ĐANG CHẠY' : 'Đang tắt'}
+                    {tickerEnabled ? copy.tickerOn : copy.tickerOff}
                   </button>
                 </div>
 
@@ -552,7 +778,7 @@ export function MarketingOverlayModal({
                     setTickerText(e.target.value);
                     if (e.target.value.trim() && !tickerEnabled) setTickerEnabled(true);
                   }}
-                  placeholder="VD: Chào mừng quý khách · Free Wi-Fi tại quầy · Nhận đặt tiệc gia đình & công ty!"
+                  placeholder={copy.tickerPh}
                   className="w-full rounded-xl border border-white/12 bg-[#11151C] px-3.5 py-2.5 text-xs text-white placeholder-zinc-500 outline-none focus:border-[#D4A853]"
                 />
               </div>
@@ -567,7 +793,7 @@ export function MarketingOverlayModal({
               onClick={() => setFlashEnabled(false)}
               className="min-h-[42px] rounded-xl border border-red-500/35 bg-red-500/10 px-3.5 py-2 text-xs font-bold text-red-200 hover:bg-red-500/20"
             >
-              Tắt nhanh thông báo
+              {copy.clearFlashBtn}
             </button>
           ) : (
             <span />
@@ -578,14 +804,14 @@ export function MarketingOverlayModal({
               onClick={onClose}
               className="min-h-[42px] rounded-xl border border-white/12 px-4 py-2 text-xs font-semibold text-zinc-300 hover:bg-white/5"
             >
-              Hủy
+              {copy.cancel}
             </button>
             <button
               type="submit"
               disabled={saving}
               className="min-h-[42px] rounded-xl bg-gradient-to-r from-[#D4A853] to-[#B98B35] px-5 py-2 text-xs font-extrabold text-black shadow-lg shadow-[#D4A853]/15 hover:brightness-110 disabled:opacity-50"
             >
-              {saving ? 'Đang đẩy lên TV...' : 'Lưu & Phát Lên TV Ngay'}
+              {saving ? copy.saving : copy.saveBtn}
             </button>
           </div>
         </div>

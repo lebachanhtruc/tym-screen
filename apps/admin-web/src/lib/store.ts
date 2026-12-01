@@ -334,6 +334,7 @@ export async function getDashboardState(): Promise<{
         timezone: v.timezone,
         address: v.address,
         phone: v.phone,
+        logoUrl: v.logo_url ?? null,
         billingStatus: (v.billing_status as VenueBillingStatus | undefined) ?? 'active',
         planTier: (v.plan_tier as VenuePlanTier | undefined) ?? 'pro',
         monthlyPriceCad: typeof v.monthly_price_cad === 'number' ? v.monthly_price_cad : 89,
@@ -452,6 +453,7 @@ export async function createVenue(input: {
   timezone: string;
   address?: string;
   phone?: string;
+  logoUrl?: string | null;
   billingStatus?: VenueBillingStatus;
   planTier?: VenuePlanTier;
   monthlyPriceCad?: number;
@@ -470,6 +472,7 @@ export async function createVenue(input: {
       timezone: input.timezone || 'America/Toronto',
       address: input.address || null,
       phone: input.phone || null,
+      logo_url: input.logoUrl || null,
       billing_status: billingStatus,
       plan_tier: planTier,
       monthly_price_cad: monthlyPriceCad,
@@ -499,6 +502,7 @@ export async function createVenue(input: {
       timezone: data.timezone,
       address: data.address,
       phone: data.phone,
+      logoUrl: data.logo_url ?? null,
       billingStatus: (data.billing_status as VenueBillingStatus | undefined) ?? billingStatus,
       planTier: (data.plan_tier as VenuePlanTier | undefined) ?? planTier,
       monthlyPriceCad: typeof data.monthly_price_cad === 'number' ? data.monthly_price_cad : monthlyPriceCad,
@@ -519,6 +523,7 @@ export async function createVenue(input: {
     timezone: input.timezone || 'America/Toronto',
     address: input.address?.trim() || null,
     phone: input.phone?.trim() || null,
+    logoUrl: input.logoUrl?.trim() || null,
     billingStatus,
     planTier,
     monthlyPriceCad,
@@ -1513,6 +1518,7 @@ export async function updateVenue(
     timezone?: string;
     address?: string | null;
     phone?: string | null;
+    logoUrl?: string | null;
     billingStatus?: VenueBillingStatus;
     planTier?: VenuePlanTier;
     monthlyPriceCad?: number;
@@ -1533,6 +1539,7 @@ export async function updateVenue(
       address: patch.address !== undefined ? patch.address : cur.address,
       phone: patch.phone !== undefined ? patch.phone : cur.phone,
     };
+    if (patch.logoUrl !== undefined) extendedUpdate.logo_url = patch.logoUrl;
     if (patch.billingStatus !== undefined) extendedUpdate.billing_status = patch.billingStatus;
     if (patch.planTier !== undefined) extendedUpdate.plan_tier = patch.planTier;
     if (patch.monthlyPriceCad !== undefined) extendedUpdate.monthly_price_cad = patch.monthlyPriceCad;
@@ -1558,6 +1565,7 @@ export async function updateVenue(
       timezone: data.timezone,
       address: data.address,
       phone: data.phone,
+      logoUrl: data.logo_url ?? null,
       billingStatus: (data.billing_status as VenueBillingStatus | undefined) ?? 'active',
       planTier: (data.plan_tier as VenuePlanTier | undefined) ?? 'pro',
       monthlyPriceCad: typeof data.monthly_price_cad === 'number' ? data.monthly_price_cad : 89,
@@ -1577,6 +1585,7 @@ export async function updateVenue(
   if (patch.timezone !== undefined) v.timezone = patch.timezone;
   if (patch.address !== undefined) v.address = patch.address;
   if (patch.phone !== undefined) v.phone = patch.phone;
+  if (patch.logoUrl !== undefined) v.logoUrl = patch.logoUrl;
   if (patch.billingStatus !== undefined) v.billingStatus = patch.billingStatus;
   if (patch.planTier !== undefined) v.planTier = patch.planTier;
   if (patch.monthlyPriceCad !== undefined) v.monthlyPriceCad = patch.monthlyPriceCad;

@@ -248,4 +248,24 @@ describe('Founder Phase 1 -> 2 Commercial Readiness', () => {
       })
     ).toBe(false);
   });
+
+  it('persists and clears Venue brand logoUrl cleanly across store state', async () => {
+    const created = await createVenue({
+      name: 'Café Montréal',
+      timezone: 'America/Toronto',
+      logoUrl: 'https://cdn.example.com/cafe-montreal.png',
+    });
+    expect(created.logoUrl).toBe('https://cdn.example.com/cafe-montreal.png');
+
+    const updated = await updateVenue(created.id, {
+      logoUrl: 'https://cdn.example.com/cafe-montreal-v2.webp',
+    });
+    expect(updated.logoUrl).toBe('https://cdn.example.com/cafe-montreal-v2.webp');
+
+    const cleared = await updateVenue(created.id, { logoUrl: null });
+    expect(cleared.logoUrl).toBeNull();
+
+    const state = await getDashboardState();
+    expect(state.venues.find((v) => v.id === created.id)?.logoUrl).toBeNull();
+  });
 });
