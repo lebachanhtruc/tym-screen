@@ -17,10 +17,33 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'TYM Screen Studio · Digital Signage CMS',
+  metadataBase: new URL('https://tym-screen.vercel.app'),
+  title: 'TYM Screen v2.0 · Commercial Cloud TV Signage SaaS & Android TV v1.9.0',
   description:
-    'Hệ thống quản lý màn hình TV quảng cáo Offline-First bởi TYM Production — điều khiển từ xa cho TCL Fire TV & Android TV.',
+    'Multi-industry cloud TV signage platform ($0/mo cloud baseline) separating /studio owner portal & /admin RBAC, paired with Gemini AI Promo Composer & offline-first Kotlin Fire TV v1.9.0 player.',
   manifest: '/manifest.json',
+  openGraph: {
+    type: 'website',
+    url: 'https://tym-screen.vercel.app/',
+    title: 'TYM Screen v2.0 — Commercial Cloud TV Signage SaaS & Android TV v1.9.0',
+    description:
+      'Dual-portal commercial cloud signage SaaS (/studio & /admin) with Gemini AI Promo Composer, QR ROI tracking & signed Kotlin Fire TV v1.9.0 player.',
+    images: [
+      {
+        url: 'https://tym-screen.vercel.app/og-cover-v2.jpg',
+        width: 1200,
+        height: 630,
+        alt: 'TYM Screen v2.0 — Commercial Cloud TV Signage SaaS',
+      },
+    ],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'TYM Screen v2.0 — Commercial Cloud TV Signage SaaS & Android TV v1.9.0',
+    description:
+      'Dual-portal commercial cloud signage SaaS (/studio & /admin) with Gemini AI Promo Composer & Kotlin Fire TV v1.9.0.',
+    images: ['https://tym-screen.vercel.app/og-cover-v2.jpg'],
+  },
   appleWebApp: {
     capable: true,
     title: 'TYM Screen',
