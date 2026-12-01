@@ -1,17 +1,48 @@
 export type StudioLocale = 'vi' | 'fr' | 'en';
 
-export const LOCALE_STORAGE_KEY = 'tym_screen_locale';
+export const LOCALE_STORAGE_KEY = 'tym_screen_user_locale';
+
+export function detectBrowserLocale(): StudioLocale {
+  if (typeof navigator === 'undefined') return 'en';
+  const candidates =
+    Array.isArray(navigator.languages) && navigator.languages.length > 0
+      ? navigator.languages
+      : navigator.language
+        ? [navigator.language]
+        : [];
+
+  for (const raw of candidates) {
+    if (!raw) continue;
+    const base = raw.toLowerCase().split(/[-_]/)[0];
+    if (base === 'vi' || base === 'fr' || base === 'en') {
+      return base;
+    }
+  }
+  return 'en';
+}
 
 export function readStoredLocale(): StudioLocale {
   if (typeof window === 'undefined') return 'vi';
-  const raw = window.localStorage.getItem(LOCALE_STORAGE_KEY);
-  if (raw === 'fr' || raw === 'en' || raw === 'vi') return raw;
-  return 'vi';
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const urlLang = params.get('lang')?.toLowerCase();
+    if (urlLang === 'fr' || urlLang === 'en' || urlLang === 'vi') return urlLang;
+    window.localStorage.removeItem('tym_screen_locale');
+    const raw = window.localStorage.getItem(LOCALE_STORAGE_KEY);
+    if (raw === 'fr' || raw === 'en' || raw === 'vi') return raw;
+  } catch {
+    // Ignore storage access errors in private browsing
+  }
+  return detectBrowserLocale();
 }
 
 export function saveStoredLocale(locale: StudioLocale): void {
   if (typeof window === 'undefined') return;
-  window.localStorage.setItem(LOCALE_STORAGE_KEY, locale);
+  try {
+    window.localStorage.setItem(LOCALE_STORAGE_KEY, locale);
+  } catch {
+    // Ignore storage access errors
+  }
 }
 
 export const STUDIO_COPY = {
