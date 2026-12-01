@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { requireStudioSession } from '@/lib/auth';
 import { findForbiddenVenueOwnerScreenFields } from '@/lib/security';
-import { deleteScreen, getDashboardState, updateScreenSettings } from '@/lib/store';
+import { deleteScreen, getDashboardState, isVenueSuspended, recordAuditLog, updateScreenSettings } from '@/lib/store';
 import type {
   ActiveHoursConfig,
   FlashNoticeConfig,
@@ -40,6 +40,15 @@ export async function PATCH(
     };
 
     if (session.role === 'venue_owner') {
+      if (await isVenueSuspended(session.venueId)) {
+        return NextResponse.json(
+          {
+            error:
+              'Gói dịch vụ của quán đang tạm ngưng (Service suspendu). Vui lòng liên hệ TYM Production để gia hạn.',
+          },
+          { status: 402 }
+        );
+      }
       const forbidden = findForbiddenVenueOwnerScreenFields(body as Record<string, unknown>);
       if (forbidden.length > 0) {
         return NextResponse.json(
@@ -135,6 +144,29 @@ export async function PATCH(
       requestScreenshot: body.requestScreenshot,
       forceBump: body.forceBump,
     });
+
+    const changes: string[] = [];
+    if (body.defaultPlaylistId !== undefined) changes.push('đổi danh sách phát');
+    if (body.flashNotice !== undefined) changes.push(body.flashNotice?.enabled ? 'bật thông báo khuyến mãi' : 'tắt thông báo');
+    if (body.overlayConfig !== undefined) changes.push('cập nhật QR/chữ chạy');
+    if (body.activeHours !== undefined) changes.push('cập nhật giờ ngủ');
+    if (body.muted !== undefined) changes.push(body.muted ? 'tắt tiếng' : 'bật tiếng');
+    if (body.requestScreenshot) changes.push('chụp ảnh TV');
+    if (body.triggerOtaPrompt) changes.push('gửi lệnh cập nhật app OTA');
+    if (body.requestRestart) changes.push('khởi động lại TV');
+    if (body.orientationDeg !== undefined) changes.push(`xoay ${body.orientationDeg}°`);
+    if (body.name !== undefined) changes.push(`đổi tên thành "${body.name}"`);
+
+    await recordAuditLog({
+      session,
+      venueId: screen.venueId,
+      action: 'screen.update',
+      targetType: 'screen',
+      targetId: screen.id,
+      targetName: screen.name,
+      summary: `${screen.name}: ${changes.length > 0 ? changes.join(', ') : 'cập nhật cấu hình'}`,
+    });
+
     return NextResponse.json({ screen });
   } catch (err) {
     return NextResponse.json(

@@ -1,7 +1,13 @@
 import { NextResponse } from 'next/server';
 import { requireStudioSession } from '@/lib/auth';
 import { isAllowedMediaMimeType } from '@/lib/security';
-import { deleteMediaAsset, getDashboardState, registerMediaAsset } from '@/lib/store';
+import {
+  deleteMediaAsset,
+  getDashboardState,
+  isVenueSuspended,
+  recordAuditLog,
+  registerMediaAsset,
+} from '@/lib/store';
 import { deleteMediaObject } from '@/lib/r2';
 import type { MediaType } from '@/lib/types';
 
@@ -9,6 +15,12 @@ export async function POST(req: Request) {
   try {
     const { session, errorResponse } = await requireStudioSession();
     if (errorResponse) return errorResponse;
+    if (session.role === 'venue_owner' && (await isVenueSuspended(session.venueId))) {
+      return NextResponse.json(
+        { error: 'Gói dịch vụ đang tạm ngưng (Service suspendu). Vui lòng liên hệ TYM Production.' },
+        { status: 402 }
+      );
+    }
     const body = (await req.json()) as {
       venueId?: string | null;
       title: string;
@@ -47,6 +59,16 @@ export async function POST(req: Request) {
       height: body.height ?? null,
     });
 
+    await recordAuditLog({
+      session,
+      venueId: asset.venueId,
+      action: 'media.upload',
+      targetType: 'media',
+      targetId: asset.id,
+      targetName: asset.title,
+      summary: `Tải lên ${asset.mediaType === 'video' ? 'video' : 'ảnh'} "${asset.title}"`,
+    });
+
     return NextResponse.json({ asset }, { status: 201 });
   } catch (err) {
     return NextResponse.json(
@@ -60,6 +82,12 @@ export async function DELETE(req: Request) {
   try {
     const { session, errorResponse } = await requireStudioSession();
     if (errorResponse) return errorResponse;
+    if (session.role === 'venue_owner' && (await isVenueSuspended(session.venueId))) {
+      return NextResponse.json(
+        { error: 'Gói dịch vụ đang tạm ngưng (Service suspendu). Vui lòng liên hệ TYM Production.' },
+        { status: 402 }
+      );
+    }
     const id = new URL(req.url).searchParams.get('id');
     if (!id) {
       return NextResponse.json({ error: 'Missing id' }, { status: 400 });

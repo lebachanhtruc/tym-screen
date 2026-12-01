@@ -298,12 +298,17 @@ export function StudioShell({
           </div>
         )}
 
-        <div className="mt-6 flex items-center justify-between border-t border-white/10 pt-4 text-xs text-zinc-400">
-          <span className="inline-flex items-center gap-1.5">
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-4 text-xs text-zinc-400">
+          <a href="/" className="inline-flex items-center gap-1.5 text-zinc-400 hover:text-[#F5DFAC]">
             <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
-            Offline-First · RBAC · Gemini AI
-          </span>
-          <span className="font-mono text-[#E8C77B]">v1.9.0 Studio</span>
+            {t.backToHome}
+          </a>
+          <div className="flex items-center gap-3">
+            <a href="/privacy" className="hover:text-[#F5DFAC]">
+              Loi 25
+            </a>
+            <span className="font-mono text-[#E8C77B]">v2.0 Studio</span>
+          </div>
         </div>
       </div>
     </main>

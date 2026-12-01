@@ -50,6 +50,10 @@ import {
   Check,
   HelpCircle,
   UploadCloud,
+  KeyRound,
+  CreditCard,
+  PauseCircle,
+  PlayCircle,
 } from 'lucide-react';
 import type {
   ActiveHoursConfig,
@@ -66,6 +70,8 @@ import type {
   StudioSession,
   StudioUser,
   Venue,
+  VenueBillingStatus,
+  VenuePlanTier,
 } from '@/lib/types';
 import {
   isAppOutdated,
@@ -84,6 +90,7 @@ import { ConfirmModal, type ConfirmDialogState } from './ConfirmModal';
 import { ScheduleTimeline24h } from './ScheduleTimeline24h';
 import { QuickPublishModal } from './QuickPublishModal';
 import { QuickGuideModal } from './QuickGuideModal';
+import { ChangePasswordModal } from './ChangePasswordModal';
 
 type TabKey = 'screens' | 'media' | 'playlists' | 'schedules' | 'venues' | 'analytics';
 
@@ -207,6 +214,9 @@ export function StudioDashboard({
   const [venueTimezone, setVenueTimezone] = useState('America/Toronto');
   const [venueAddress, setVenueAddress] = useState('');
   const [venuePhone, setVenuePhone] = useState('');
+  const [venuePlanTier, setVenuePlanTier] = useState<VenuePlanTier>('pro');
+  const [venueBillingStatus, setVenueBillingStatus] = useState<VenueBillingStatus>('trial');
+  const [showPasswordModal, setShowPasswordModal] = useState(false);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -634,6 +644,12 @@ export function StudioDashboard({
   async function handleCreateVenue(e: React.FormEvent) {
     e.preventDefault();
     if (!venueName.trim()) return;
+    const planDefaults =
+      venuePlanTier === 'starter'
+        ? { monthlyPriceCad: 39, maxScreens: 1 }
+        : venuePlanTier === 'agency'
+          ? { monthlyPriceCad: 149, maxScreens: 10 }
+          : { monthlyPriceCad: 89, maxScreens: 3 };
     const res = await fetch('/api/venues', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -642,6 +658,9 @@ export function StudioDashboard({
         timezone: venueTimezone,
         address: venueAddress.trim() || undefined,
         phone: venuePhone.trim() || undefined,
+        planTier: venuePlanTier,
+        billingStatus: venueBillingStatus,
+        ...planDefaults,
       }),
     });
     if (res.ok) {
@@ -650,6 +669,51 @@ export function StudioDashboard({
       setVenuePhone('');
       await fetchState();
       showToast('Đã thêm Quán khách hàng mới vào hệ thống TYM Screen!');
+    }
+  }
+
+  async function handleUpdateVenueBilling(
+    venue: Venue,
+    patch: {
+      billingStatus?: VenueBillingStatus;
+      planTier?: VenuePlanTier;
+      monthlyPriceCad?: number;
+      maxScreens?: number;
+      suspendedReason?: string | null;
+    },
+    successMsg: string
+  ) {
+    const res = await fetch('/api/venues', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: venue.id, ...patch }),
+    });
+    if (res.ok) {
+      await fetchState();
+      showToast(successMsg);
+    } else {
+      const d = (await res.json()) as { error?: string };
+      showToast(d.error || 'Không thể cập nhật gói cước');
+    }
+  }
+
+  async function handleStartStripeCheckout(venue: Venue) {
+    const res = await fetch('/api/billing/checkout', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ venueId: venue.id }),
+    });
+    const data = (await res.json()) as {
+      configured?: boolean;
+      checkoutUrl?: string;
+      message?: string;
+      error?: string;
+    };
+    if (data.checkoutUrl) {
+      window.open(data.checkoutUrl, '_blank', 'noopener,noreferrer');
+      showToast(`Đã mở link thanh toán Stripe cho ${venue.name}`);
+    } else {
+      showToast(data.message || data.error || 'Stripe chưa cấu hình.');
     }
   }
 
@@ -687,21 +751,32 @@ export function StudioDashboard({
 
   const onlineCount = state.screens.filter((s) => isScreenOnline(s.lastSeenAt)).length;
   const isAdmin = state.session?.role !== 'venue_owner';
+  const ownerVenue = !isAdmin
+    ? state.venues.find((v) => v.id === state.session?.venueId) ?? state.venues[0] ?? null
+    : null;
+  const isOwnerVenueSuspended = ownerVenue?.billingStatus === 'suspended';
   const showOnboarding =
     !dismissedOnboarding &&
     (state.mediaAssets.length === 0 || state.playlists.length === 0 || state.screens.length === 0);
 
-  const navItems: { key: TabKey; label: string; icon: React.ReactNode; badge?: number }[] = [
-    { key: 'screens', label: t.tabScreens, icon: <Tv className="h-4 w-4" />, badge: state.screens.length },
-    { key: 'media', label: t.tabMedia, icon: <Film className="h-4 w-4" />, badge: state.mediaAssets.length },
-    { key: 'playlists', label: t.tabPlaylists, icon: <ListVideo className="h-4 w-4" />, badge: state.playlists.length },
-    { key: 'schedules', label: t.tabSchedules, icon: <CalendarClock className="h-4 w-4" />, badge: state.schedules.length },
+  const navItems: {
+    key: TabKey;
+    label: string;
+    mobileLabel: string;
+    icon: React.ReactNode;
+    badge?: number;
+  }[] = [
+    { key: 'screens', label: t.tabScreens, mobileLabel: t.mobileTabScreens, icon: <Tv className="h-4 w-4" />, badge: state.screens.length },
+    { key: 'media', label: t.tabMedia, mobileLabel: t.mobileTabMedia, icon: <Film className="h-4 w-4" />, badge: state.mediaAssets.length },
+    { key: 'playlists', label: t.tabPlaylists, mobileLabel: t.mobileTabPlaylists, icon: <ListVideo className="h-4 w-4" />, badge: state.playlists.length },
+    { key: 'schedules', label: t.tabSchedules, mobileLabel: t.mobileTabSchedules, icon: <CalendarClock className="h-4 w-4" />, badge: state.schedules.length },
     ...(isAdmin
-      ? [{ key: 'venues' as TabKey, label: t.tabVenues, icon: <Store className="h-4 w-4" />, badge: state.venues.length }]
+      ? [{ key: 'venues' as TabKey, label: t.tabVenues, mobileLabel: t.mobileTabVenues, icon: <Store className="h-4 w-4" />, badge: state.venues.length }]
       : []),
     {
       key: 'analytics',
       label: isAdmin ? t.tabAnalyticsAdmin : t.tabAnalytics,
+      mobileLabel: t.mobileTabAnalytics,
       icon: <BarChart3 className="h-4 w-4" />,
     },
   ];
@@ -735,16 +810,27 @@ export function StudioDashboard({
             <button
               type="button"
               onClick={() => setShowQuickGuide(true)}
-              title="Hướng dẫn sử dụng nhanh"
+              title={t.guideBtn}
               className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#D4A853]/35 bg-[#D4A853]/10 px-2.5 py-1.5 text-xs font-bold text-[#F5DFAC] transition hover:bg-[#D4A853]/20 sm:px-3"
             >
               <HelpCircle className="h-4 w-4 shrink-0" />
-              <span className="hidden sm:inline">Hướng dẫn</span>
+              <span className="hidden sm:inline">{t.guideBtn}</span>
             </button>
+
+            {!isAdmin && (
+              <button
+                type="button"
+                onClick={() => setShowPasswordModal(true)}
+                title={t.changePasswordBtn}
+                className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-[#11151C] text-zinc-300 transition hover:border-[#D4A853]/40 hover:text-[#F5DFAC] sm:h-10 sm:w-10"
+              >
+                <KeyRound className="h-4 w-4" />
+              </button>
+            )}
 
             {onChangeLocale && (
               <div
-                className="hidden rounded-xl border border-white/10 bg-[#11151C] p-0.5 text-[11px] font-bold lg:inline-flex"
+                className="inline-flex rounded-xl border border-white/10 bg-[#11151C] p-0.5 text-[10px] font-bold sm:text-[11px]"
                 role="group"
                 aria-label="Language"
               >
@@ -753,7 +839,7 @@ export function StudioDashboard({
                     key={code}
                     type="button"
                     onClick={() => onChangeLocale(code)}
-                    className={`rounded-lg px-2 py-1.5 uppercase transition ${
+                    className={`rounded-lg px-1.5 py-1 uppercase transition sm:px-2 sm:py-1.5 ${
                       locale === code
                         ? 'bg-[#D4A853]/20 text-[#F5DFAC]'
                         : 'text-zinc-400 hover:text-white'
@@ -866,6 +952,19 @@ export function StudioDashboard({
       )}
 
       <main className="mx-auto max-w-7xl px-3.5 py-4 sm:px-6 sm:py-6">
+        {/* Suspended Subscription Banner for Venue Owners */}
+        {isOwnerVenueSuspended && (
+          <div className="mb-5 flex items-start gap-3 rounded-2xl border border-amber-500/45 bg-amber-500/12 px-4 py-3.5 text-xs text-amber-100">
+            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-400" />
+            <div>
+              <p className="font-bold text-amber-200">{t.suspendedTitle}</p>
+              <p className="mt-0.5 text-amber-100/80">
+                {ownerVenue?.suspendedReason || t.suspendedDesc}
+              </p>
+            </div>
+          </div>
+        )}
+
         {/* 3-Step Onboarding Checklist (auto-appears for fresh venues) */}
         {showOnboarding && (
           <div className="mb-5 rounded-2xl border border-[#D4A853]/35 bg-gradient-to-r from-[#151821] to-[#11151C] p-4 shadow-lg">
@@ -950,12 +1049,12 @@ export function StudioDashboard({
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-300">
                     <span className="h-2 w-2 rounded-full bg-emerald-400" />
-                    {onlineCount}/{state.screens.length} TV đang hoạt động
+                    {onlineCount}/{state.screens.length} {t.statusOnlineSummary}
                   </span>
                   <span className="text-zinc-600">·</span>
-                  <span>{state.mediaAssets.length} video &amp; ảnh</span>
+                  <span>{state.mediaAssets.length} {t.statusMediaCount}</span>
                   <span className="text-zinc-600">·</span>
-                  <span>{state.playlists.length} danh sách phát</span>
+                  <span>{state.playlists.length} {t.statusPlaylistCount}</span>
                 </div>
                 <button
                   type="button"
@@ -963,11 +1062,11 @@ export function StudioDashboard({
                   className="inline-flex items-center gap-1 font-semibold text-[#E8C77B] hover:underline"
                 >
                   <HelpCircle className="h-3.5 w-3.5" />
-                  Người mới? Xem hướng dẫn 3 phút
+                  {t.newUserGuideLink}
                 </button>
               </div>
 
-              {/* 4 Plain-Vietnamese Task-First Cards ("Bạn muốn làm gì bây giờ?") */}
+              {/* 4 Localized Task-First Cards */}
               <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
                 <button
                   type="button"
@@ -981,10 +1080,10 @@ export function StudioDashboard({
                     <UploadCloud className="h-4 w-4" />
                   </span>
                   <span className="text-xs font-extrabold text-white sm:text-sm">
-                    Đưa Video lên TV
+                    {t.qaPublishTitle}
                   </span>
                   <span className="line-clamp-2 text-[11px] leading-snug text-zinc-300">
-                    Chọn video/ảnh từ máy &amp; phát ngay không cần rành kỹ thuật
+                    {t.qaPublishDesc}
                   </span>
                 </button>
 
@@ -1001,10 +1100,10 @@ export function StudioDashboard({
                     <Megaphone className="h-4 w-4" />
                   </span>
                   <span className="text-xs font-extrabold text-white sm:text-sm">
-                    Khuyến mãi &amp; Hết món
+                    {t.qaPromoTitle}
                   </span>
                   <span className="line-clamp-2 text-[11px] leading-snug text-zinc-400">
-                    AI viết hộ Pháp–Việt, gắn mã QR &amp; xem trước mặt TV
+                    {t.qaPromoDesc}
                   </span>
                 </button>
 
@@ -1018,10 +1117,10 @@ export function StudioDashboard({
                       <Tv className="h-4 w-4" />
                     </span>
                     <span className="text-xs font-extrabold text-white sm:text-sm">
-                      Ghép TV Mới
+                      {t.qaPairTitle}
                     </span>
                     <span className="line-clamp-2 text-[11px] leading-snug text-zinc-400">
-                      Nhập mã 6 ký tự trên màn hình TV quán mới trong 30 giây
+                      {t.qaPairDesc}
                     </span>
                   </button>
                 ) : (
@@ -1038,10 +1137,10 @@ export function StudioDashboard({
                       <Moon className="h-4 w-4" />
                     </span>
                     <span className="text-xs font-extrabold text-white sm:text-sm">
-                      Giờ mở &amp; tắt TV
+                      {t.qaHoursTitle}
                     </span>
                     <span className="line-clamp-2 text-[11px] leading-snug text-zinc-400">
-                      Tự ngủ đen ban đêm tiết kiệm điện &amp; hẹn lịch sáng–tối
+                      {t.qaHoursDesc}
                     </span>
                   </button>
                 )}
@@ -1055,12 +1154,10 @@ export function StudioDashboard({
                     <HelpCircle className="h-4 w-4" />
                   </span>
                   <span className="text-xs font-extrabold text-white sm:text-sm">
-                    {isAdmin ? 'Quy trình lắp quán' : 'Hướng dẫn 3 phút'}
+                    {isAdmin ? t.qaAdminGuideTitle : t.qaOwnerGuideTitle}
                   </span>
                   <span className="line-clamp-2 text-[11px] leading-snug text-zinc-400">
-                    {isAdmin
-                      ? 'Các bước setup quán mới, cấp tài khoản & bật cảnh báo'
-                      : 'Xem nhanh cách đổi video, báo hết món & chụp ảnh TV'}
+                    {isAdmin ? t.qaAdminGuideDesc : t.qaOwnerGuideDesc}
                   </span>
                 </button>
               </div>
@@ -1270,11 +1367,13 @@ export function StudioDashboard({
                                         : 'bg-zinc-400'
                                   }`}
                                 />
-                                {!awakeNow && screen.activeHours?.enabled
-                                  ? 'Đang ngủ tiết kiệm điện'
-                                  : online
-                                    ? 'Đang hoạt động'
-                                    : 'Chạy không cần Wi-Fi'}
+                                {venue?.billingStatus === 'suspended'
+                                  ? t.tvSuspendedBadge
+                                  : !awakeNow && screen.activeHours?.enabled
+                                    ? t.tvSleepBadge
+                                    : online
+                                      ? t.tvLiveBadge
+                                      : t.tvOfflineBadge}
                               </span>
                             </div>
 
@@ -1303,7 +1402,7 @@ export function StudioDashboard({
                             >
                               <Camera className="h-3.5 w-3.5 shrink-0 text-[#D4A853]" />
                               <span className="truncate">
-                                {screen.screenshotRequestedAt ? 'Đang chụp...' : 'Chụp ảnh TV'}
+                                {screen.screenshotRequestedAt ? '...' : t.tvSnapBtn}
                               </span>
                             </button>
 
@@ -1312,7 +1411,7 @@ export function StudioDashboard({
                               className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-[#D4A853]/40 bg-[#D4A853]/12 px-2.5 py-2 text-xs font-semibold text-[#F5DFAC] transition hover:bg-[#D4A853]/25"
                             >
                               <Play className="h-3.5 w-3.5 shrink-0" />
-                              <span className="truncate">Xem thử TV</span>
+                              <span className="truncate">{t.tvPreviewBtn}</span>
                             </Link>
                           </div>
 
@@ -1371,14 +1470,14 @@ export function StudioDashboard({
                               className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#D4A853] to-[#B98B35] px-3 py-1.5 text-xs font-bold text-black shadow-md shadow-[#D4A853]/15 hover:brightness-110"
                             >
                               <UploadCloud className="h-3.5 w-3.5" />
-                              Đổi Video
+                              {t.tvChangeVideo}
                             </button>
                           </div>
 
                           {/* Playlist Selector (100% bounded width — never overflows Mobile) */}
                           <div className="min-w-0 space-y-1.5">
                             <label className="block text-xs font-semibold text-zinc-300">
-                              Danh sách đang phát trên TV này
+                              {t.tvNowPlayingLabel}
                             </label>
                             <select
                               value={screen.defaultPlaylistId ?? ''}
@@ -1389,10 +1488,10 @@ export function StudioDashboard({
                                   `Đã đổi danh sách phát cho ${screen.name}`
                                 )
                               }
-                              aria-label="Danh sách phát trên TV"
+                              aria-label={t.tvNowPlayingLabel}
                               className="min-h-[44px] w-full max-w-full truncate rounded-xl border border-white/12 bg-[#090B0F] px-3.5 py-2 text-xs font-semibold text-white outline-none focus:border-[#D4A853]"
                             >
-                              <option value="">-- Chưa chọn danh sách phát --</option>
+                              <option value="">{t.tvNoPlaylist}</option>
                               {state.playlists.map((p) => (
                                 <option key={p.id} value={p.id}>
                                   {p.name} ({p.items.length} clip)
@@ -1401,7 +1500,7 @@ export function StudioDashboard({
                             </select>
                             {activeResolved.matchedScheduleName && (
                               <p className="text-[11px] text-[#E8C77B]">
-                                Đang ưu tiên khung giờ: {activeResolved.matchedScheduleName}
+                                ⏱ {activeResolved.matchedScheduleName}
                               </p>
                             )}
                           </div>
@@ -1420,11 +1519,7 @@ export function StudioDashboard({
                               }`}
                             >
                               <Megaphone className="h-4 w-4 shrink-0" />
-                              {screen.flashNotice?.enabled
-                                ? 'Khuyến mãi: BẬT'
-                                : screen.overlayConfig?.qrEnabled || screen.overlayConfig?.tickerEnabled
-                                  ? 'QR / Chữ chạy: BẬT'
-                                  : 'Khuyến mãi & QR'}
+                              {t.tvPromoQrBtn}
                             </button>
 
                             <button
@@ -1437,7 +1532,7 @@ export function StudioDashboard({
                               }`}
                             >
                               <Moon className="h-4 w-4 shrink-0" />
-                              {screen.activeHours?.enabled ? 'Giờ ngủ: ĐANG BẬT' : 'Hẹn giờ tắt TV'}
+                              {screen.activeHours?.enabled ? t.tvSleepOn : t.tvSleepOff}
                             </button>
 
                             <button
@@ -1459,11 +1554,11 @@ export function StudioDashboard({
                             >
                               {screen.muted ? (
                                 <>
-                                  <VolumeX className="h-4 w-4 shrink-0" /> Đang tắt tiếng
+                                  <VolumeX className="h-4 w-4 shrink-0" /> {t.tvMuted}
                                 </>
                               ) : (
                                 <>
-                                  <Volume2 className="h-4 w-4 shrink-0" /> Âm lượng {screen.volumePct ?? 100}%
+                                  <Volume2 className="h-4 w-4 shrink-0" /> {t.tvSoundOn} ({screen.volumePct ?? 100}%)
                                 </>
                               )}
                             </button>
@@ -2369,62 +2464,210 @@ export function StudioDashboard({
           </section>
         )}
 
-        {/* ===================== TAB 5: VENUES / MULTI-TENANT ===================== */}
+        {/* ===================== TAB 5: VENUES / MULTI-TENANT & SAAS BILLING ===================== */}
         {tab === 'venues' && (
-          <section className="grid gap-6 lg:grid-cols-12">
-            <div className="space-y-3 lg:col-span-7">
-              {state.venues.map((venue) => {
-                const tvCount = state.screens.filter((s) => s.venueId === venue.id).length;
-                return (
-                  <div
-                    key={venue.id}
-                    className="rounded-2xl border border-white/10 bg-[#11151C] p-5"
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <h3 className="text-base font-bold text-white">{venue.name}</h3>
-                        <p className="mt-1 text-xs text-zinc-400">
-                          {venue.address || 'Chưa cập nhật địa chỉ'}
-                        </p>
-                        <p className="mt-0.5 text-xs text-zinc-500">
-                          Múi giờ: <code>{venue.timezone}</code>
-                          {venue.phone ? ` · SĐT: ${venue.phone}` : ''}
-                        </p>
+          <section className="space-y-5">
+            {/* MRR & Subscription Health Strip */}
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+              <div className="rounded-2xl border border-[#D4A853]/30 bg-gradient-to-br from-[#D4A853]/12 to-[#11151C] p-4">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[#F5DFAC]">
+                  Doanh Thu Định Kỳ (MRR)
+                </p>
+                <p className="mt-1 font-mono text-2xl font-extrabold text-white">
+                  $
+                  {state.venues
+                    .filter((v) => (v.billingStatus ?? 'active') === 'active')
+                    .reduce((sum, v) => sum + (v.monthlyPriceCad ?? 69), 0)}{' '}
+                  <span className="font-sans text-xs font-normal text-zinc-400">CAD/tháng</span>
+                </p>
+              </div>
+              <div className="rounded-2xl border border-white/10 bg-[#11151C] p-4">
+                <p className="text-[11px] uppercase tracking-wider text-zinc-400">Quán Đang Trả Phí</p>
+                <p className="mt-1 font-mono text-2xl font-bold text-emerald-300">
+                  {state.venues.filter((v) => (v.billingStatus ?? 'active') === 'active').length}
+                </p>
+              </div>
+              <div className="rounded-2xl border border-white/10 bg-[#11151C] p-4">
+                <p className="text-[11px] uppercase tracking-wider text-zinc-400">Đang Dùng Thử (Trial)</p>
+                <p className="mt-1 font-mono text-2xl font-bold text-sky-300">
+                  {state.venues.filter((v) => v.billingStatus === 'trial').length}
+                </p>
+              </div>
+              <div className="rounded-2xl border border-white/10 bg-[#11151C] p-4">
+                <p className="text-[11px] uppercase tracking-wider text-zinc-400">Quá Hạn / Tạm Ngưng</p>
+                <p className="mt-1 font-mono text-2xl font-bold text-amber-300">
+                  {
+                    state.venues.filter(
+                      (v) => v.billingStatus === 'past_due' || v.billingStatus === 'suspended'
+                    ).length
+                  }
+                </p>
+              </div>
+            </div>
+
+            <div className="grid gap-6 lg:grid-cols-12">
+              <div className="space-y-3 lg:col-span-7">
+                {state.venues.map((venue) => {
+                  const tvCount = state.screens.filter((s) => s.venueId === venue.id).length;
+                  const status = venue.billingStatus ?? 'active';
+                  const plan = venue.planTier ?? 'pro';
+                  const price = venue.monthlyPriceCad ?? 69;
+                  const maxTv = venue.maxScreens ?? 3;
+                  const badgeStyle =
+                    status === 'active'
+                      ? 'bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-400/30'
+                      : status === 'trial'
+                        ? 'bg-sky-500/15 text-sky-300 ring-1 ring-sky-400/30'
+                        : status === 'past_due'
+                          ? 'bg-amber-500/15 text-amber-200 ring-1 ring-amber-400/35'
+                          : 'bg-red-500/15 text-red-300 ring-1 ring-red-400/35';
+
+                  return (
+                    <div
+                      key={venue.id}
+                      className="space-y-3 rounded-2xl border border-white/10 bg-[#11151C] p-5"
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h3 className="text-base font-bold text-white">{venue.name}</h3>
+                            <span
+                              className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase ${badgeStyle}`}
+                            >
+                              {status === 'active'
+                                ? 'Active'
+                                : status === 'trial'
+                                  ? 'Trial'
+                                  : status === 'past_due'
+                                    ? 'Past Due'
+                                    : 'Suspended'}
+                            </span>
+                          </div>
+                          <p className="mt-1 text-xs text-zinc-400">
+                            {venue.address || 'Chưa cập nhật địa chỉ'}
+                          </p>
+                          <p className="mt-0.5 text-xs text-zinc-500">
+                            Múi giờ: <code>{venue.timezone}</code>
+                            {venue.phone ? ` · SĐT: ${venue.phone}` : ''}
+                          </p>
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          <span className="rounded-xl bg-[#D4A853]/15 px-3 py-1.5 font-mono text-xs font-bold text-[#E8C77B]">
+                            {tvCount}/{maxTv} TV · ${price}/mo
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setEditingVenue({
+                                id: venue.id,
+                                name: venue.name,
+                                address: venue.address ?? '',
+                                phone: venue.phone ?? '',
+                                timezone: venue.timezone,
+                              })
+                            }
+                            title="Chỉnh sửa thông tin quán"
+                            className="rounded-xl border border-white/10 bg-[#090B0F] p-2 text-zinc-400 hover:border-white/25 hover:text-white"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleDeleteVenue(venue)}
+                            title="Xóa quán"
+                            className="rounded-xl border border-white/10 bg-[#090B0F] p-2 text-zinc-500 hover:border-red-500/40 hover:text-red-400"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
                       </div>
-                      <div className="flex items-center gap-2">
-                        <span className="rounded-xl bg-[#D4A853]/15 px-3 py-1.5 text-xs font-bold text-[#E8C77B]">
-                          {tvCount} màn hình
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setEditingVenue({
-                              id: venue.id,
-                              name: venue.name,
-                              address: venue.address ?? '',
-                              phone: venue.phone ?? '',
-                              timezone: venue.timezone,
-                            })
-                          }
-                          title="Chỉnh sửa thông tin quán"
-                          className="rounded-xl border border-white/10 bg-[#090B0F] p-2 text-zinc-400 hover:border-white/25 hover:text-white"
-                        >
-                          <Pencil className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => void handleDeleteVenue(venue)}
-                          title="Xóa quán"
-                          className="rounded-xl border border-white/10 bg-[#090B0F] p-2 text-zinc-500 hover:border-red-500/40 hover:text-red-400"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/8 pt-3 text-xs">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <select
+                            aria-label="Hạng gói cước"
+                            value={plan}
+                            onChange={(e) => {
+                              const nextPlan = e.target.value as VenuePlanTier;
+                              const defaults =
+                                nextPlan === 'starter'
+                                  ? { monthlyPriceCad: 39, maxScreens: 1 }
+                                  : nextPlan === 'agency'
+                                    ? { monthlyPriceCad: 149, maxScreens: 10 }
+                                    : { monthlyPriceCad: 89, maxScreens: 3 };
+                              void handleUpdateVenueBilling(
+                                venue,
+                                { planTier: nextPlan, ...defaults },
+                                `Đã đổi gói ${venue.name} sang ${nextPlan.toUpperCase()} ($${defaults.monthlyPriceCad} CAD/tháng)`
+                              );
+                            }}
+                            className="rounded-lg border border-white/12 bg-[#090B0F] px-2.5 py-1.5 text-xs font-semibold text-white outline-none focus:border-[#D4A853]"
+                          >
+                            <option value="starter">Starter · $39 CAD (1 TV)</option>
+                            <option value="pro">Pro + AI · $89 CAD (3 TV)</option>
+                            <option value="agency">Multi-Loc · $149 CAD (10 TV)</option>
+                          </select>
+
+                          <button
+                            type="button"
+                            onClick={() => void handleStartStripeCheckout(venue)}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-[#D4A853]/35 bg-[#D4A853]/12 px-2.5 py-1.5 text-xs font-semibold text-[#F5DFAC] hover:bg-[#D4A853]/25"
+                          >
+                            <CreditCard className="h-3.5 w-3.5" />
+                            Link Stripe
+                          </button>
+                        </div>
+
+                        {status === 'suspended' ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void handleUpdateVenueBilling(
+                                venue,
+                                { billingStatus: 'active', suspendedReason: null },
+                                `Đã mở khóa lại gói cước & TV cho ${venue.name}!`
+                              )
+                            }
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500/20 px-3 py-1.5 text-xs font-bold text-emerald-200 ring-1 ring-emerald-400/35 hover:bg-emerald-500/30"
+                          >
+                            <PlayCircle className="h-3.5 w-3.5" />
+                            Kích hoạt lại TV
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setConfirmDialog({
+                                title: `Tạm ngưng dịch vụ quán "${venue.name}"?`,
+                                message:
+                                  'Toàn bộ TV của quán sẽ hiển thị màn hình thông báo gia hạn dịch vụ và khóa quyền đổi video cho đến khi bạn kích hoạt lại.',
+                                confirmLabel: 'Tạm ngưng ngay',
+                                destructive: true,
+                                onConfirm: async () => {
+                                  await handleUpdateVenueBilling(
+                                    venue,
+                                    {
+                                      billingStatus: 'suspended',
+                                      suspendedReason:
+                                        'Gói dịch vụ TYM Screen tạm ngưng chờ thanh toán gia hạn.',
+                                    },
+                                    `Đã tạm ngưng dịch vụ cho ${venue.name} (TV sẽ chuyển màn hình thông báo trong 60s).`
+                                  );
+                                },
+                              })
+                            }
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-red-500/35 bg-red-500/10 px-3 py-1.5 text-xs font-semibold text-red-200 hover:bg-red-500/20"
+                          >
+                            <PauseCircle className="h-3.5 w-3.5" />
+                            Tạm ngưng gói
+                          </button>
+                        )}
                       </div>
                     </div>
-                  </div>
-                );
-              })}
-            </div>
+                  );
+                })}
+              </div>
 
             <form
               onSubmit={handleCreateVenue}
@@ -2469,6 +2712,25 @@ export function StudioDashboard({
                   <option value="Asia/Ho_Chi_Minh">Asia/Ho_Chi_Minh (ICT)</option>
                 </select>
               </div>
+              <div className="grid grid-cols-2 gap-3">
+                <select
+                  value={venuePlanTier}
+                  onChange={(e) => setVenuePlanTier(e.target.value as VenuePlanTier)}
+                  className="w-full rounded-xl border border-white/12 bg-[#090B0F] px-3.5 py-2.5 text-xs text-white outline-none focus:border-[#D4A853]"
+                >
+                  <option value="starter">Gói Starter ($39 · 1 TV)</option>
+                  <option value="pro">Gói Pro + AI ($89 · 3 TV)</option>
+                  <option value="agency">Gói Chuỗi ($149 · 10 TV)</option>
+                </select>
+                <select
+                  value={venueBillingStatus}
+                  onChange={(e) => setVenueBillingStatus(e.target.value as VenueBillingStatus)}
+                  className="w-full rounded-xl border border-white/12 bg-[#090B0F] px-3.5 py-2.5 text-xs text-white outline-none focus:border-[#D4A853]"
+                >
+                  <option value="trial">Dùng thử (Trial)</option>
+                  <option value="active">Đã thanh toán (Active)</option>
+                </select>
+              </div>
               <button
                 type="submit"
                 className="w-full rounded-xl bg-gradient-to-r from-[#D4A853] to-[#B98B35] py-2.5 text-xs font-bold text-black transition hover:brightness-110"
@@ -2476,12 +2738,14 @@ export function StudioDashboard({
                 + Thêm Khách Hàng
               </button>
             </form>
+            </div>
           </section>
         )}
         {/* ===================== TAB 6: PROOF OF PLAY & AGENCY PORTAL ===================== */}
         {tab === 'analytics' && (
           <AnalyticsAndAgencyTab
             isAdmin={isAdmin}
+            locale={locale}
             venues={state.venues}
             selectedVenueFilter={selectedVenueFilter}
             studioUsers={state.studioUsers ?? []}
@@ -2887,6 +3151,7 @@ export function StudioDashboard({
           mediaAssets={state.mediaAssets}
           playlists={state.playlists}
           initialScreenId={quickPublishScreenId}
+          locale={locale}
           onClose={() => setShowQuickPublish(false)}
           onPublished={async (msg) => {
             await fetchState();
@@ -2899,6 +3164,7 @@ export function StudioDashboard({
       {showQuickGuide && (
         <QuickGuideModal
           isAdmin={isAdmin}
+          locale={locale}
           onClose={() => setShowQuickGuide(false)}
           onAction={(action) => {
             if (action === 'publish') {
@@ -2922,6 +3188,15 @@ export function StudioDashboard({
               setTab('analytics');
             }
           }}
+        />
+      )}
+
+      {/* Venue Owner Self-Service Password Change Modal */}
+      {showPasswordModal && (
+        <ChangePasswordModal
+          locale={locale}
+          onClose={() => setShowPasswordModal(false)}
+          onSuccess={(msg) => showToast(msg)}
         />
       )}
 
@@ -2965,7 +3240,7 @@ export function StudioDashboard({
                 }`}
               >
                 {item.icon}
-                <span className="max-w-full truncate">{item.label}</span>
+                <span className="max-w-full truncate">{item.mobileLabel}</span>
               </button>
             );
           })}

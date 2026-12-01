@@ -4,6 +4,8 @@ import {
   createPlaylist,
   deletePlaylist,
   getDashboardState,
+  isVenueSuspended,
+  recordAuditLog,
   renamePlaylist,
   updatePlaylistItems,
 } from '@/lib/store';
@@ -12,6 +14,12 @@ export async function POST(req: Request) {
   try {
     const { session, errorResponse } = await requireStudioSession();
     if (errorResponse) return errorResponse;
+    if (session.role === 'venue_owner' && (await isVenueSuspended(session.venueId))) {
+      return NextResponse.json(
+        { error: 'Gói dịch vụ đang tạm ngưng (Service suspendu). Vui lòng liên hệ TYM Production.' },
+        { status: 402 }
+      );
+    }
     const body = (await req.json()) as {
       name?: string;
       description?: string;
@@ -24,6 +32,15 @@ export async function POST(req: Request) {
       name: body.name.trim(),
       description: body.description,
       venueId: session.role === 'venue_owner' ? session.venueId : (body.venueId ?? null),
+    });
+    await recordAuditLog({
+      session,
+      venueId: playlist.venueId,
+      action: 'playlist.create',
+      targetType: 'playlist',
+      targetId: playlist.id,
+      targetName: playlist.name,
+      summary: `Tạo danh sách phát "${playlist.name}"`,
     });
     return NextResponse.json({ playlist }, { status: 201 });
   } catch (err) {
@@ -49,6 +66,12 @@ export async function PATCH(req: Request) {
     }
 
     if (session.role === 'venue_owner') {
+      if (await isVenueSuspended(session.venueId)) {
+        return NextResponse.json(
+          { error: 'Gói dịch vụ đang tạm ngưng (Service suspendu). Vui lòng liên hệ TYM Production.' },
+          { status: 402 }
+        );
+      }
       const state = await getDashboardState();
       const target = state.playlists.find((p) => p.id === body.playlistId);
       if (!target || target.venueId !== session.venueId) {
@@ -79,6 +102,15 @@ export async function PATCH(req: Request) {
       return NextResponse.json({ error: 'items[] is required' }, { status: 400 });
     }
     const playlist = await updatePlaylistItems(body.playlistId, body.items);
+    await recordAuditLog({
+      session,
+      venueId: playlist.venueId,
+      action: 'playlist.update',
+      targetType: 'playlist',
+      targetId: playlist.id,
+      targetName: playlist.name,
+      summary: `Cập nhật ${playlist.items.length} clip trong danh sách phát "${playlist.name}"`,
+    });
     return NextResponse.json({ playlist });
   } catch (err) {
     return NextResponse.json(
@@ -99,6 +131,12 @@ export async function DELETE(req: Request) {
     }
 
     if (session.role === 'venue_owner') {
+      if (await isVenueSuspended(session.venueId)) {
+        return NextResponse.json(
+          { error: 'Gói dịch vụ đang tạm ngưng (Service suspendu). Vui lòng liên hệ TYM Production.' },
+          { status: 402 }
+        );
+      }
       const state = await getDashboardState();
       const target = state.playlists.find((p) => p.id === id);
       if (!target || target.venueId !== session.venueId) {

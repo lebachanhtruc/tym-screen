@@ -55,6 +55,13 @@ export async function GET(req: Request) {
             .join(',')
         );
       }
+      for (const q of report.qrScansByScreen) {
+        lines.push(
+          ['Luot Quet QR', q.screenName, q.venueName, q.scans, '', '']
+            .map(csvEscape)
+            .join(',')
+        );
+      }
       const csvBody = `\uFEFF${lines.join('\n')}\n`;
       return new NextResponse(csvBody, {
         status: 200,

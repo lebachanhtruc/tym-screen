@@ -3,6 +3,8 @@ export type ScaleMode = 'fit' | 'fill';
 export type MediaType = 'video' | 'image';
 export type ScreenStatus = 'pending' | 'paired' | 'disabled';
 export type StudioUserRole = 'admin' | 'venue_owner';
+export type VenueBillingStatus = 'trial' | 'active' | 'past_due' | 'suspended';
+export type VenuePlanTier = 'starter' | 'pro' | 'agency';
 
 export interface StudioUser {
   id: string;
@@ -44,14 +46,56 @@ export interface ProofOfPlayClipSummary {
   sharePct: number;
 }
 
+export interface QrScanScreenSummary {
+  screenId: string;
+  screenName: string;
+  venueName: string;
+  scans: number;
+  lastScannedAt: string | null;
+}
+
+export interface QrScanDailyPoint {
+  date: string; // YYYY-MM-DD
+  scans: number;
+}
+
 export interface ProofOfPlayReport {
   days: number;
   generatedAt: string;
   totalOnlineHours: number;
   totalPlaybackHours: number;
   totalBlackoutHours: number;
+  totalQrScans: number;
   screens: ProofOfPlayScreenSummary[];
   clips: ProofOfPlayClipSummary[];
+  qrScansByScreen: QrScanScreenSummary[];
+  dailyQrScans: QrScanDailyPoint[];
+}
+
+export interface AuditLogEntry {
+  id: string;
+  orgId?: string | null;
+  venueId?: string | null;
+  actorEmail: string;
+  actorRole: string;
+  action: string;
+  targetType: string;
+  targetId?: string | null;
+  targetName?: string | null;
+  summary: string;
+  createdAt: string;
+}
+
+export interface CommercialLead {
+  id: string;
+  businessName: string;
+  contactName: string;
+  phoneOrEmail: string;
+  screenCount: number;
+  planInterest: string;
+  notes?: string | null;
+  status: string;
+  createdAt: string;
 }
 
 export interface AlertSettings {
@@ -88,6 +132,14 @@ export interface Venue {
   timezone: string;
   address?: string | null;
   phone?: string | null;
+  billingStatus?: VenueBillingStatus;
+  planTier?: VenuePlanTier;
+  monthlyPriceCad?: number;
+  maxScreens?: number;
+  billingPeriodEnd?: string | null;
+  stripeCustomerId?: string | null;
+  stripeSubscriptionId?: string | null;
+  suspendedReason?: string | null;
   createdAt: string;
 }
 
@@ -318,4 +370,14 @@ export interface LocalStoreData {
     playingTitle: string | null;
     createdAt: string;
   }[];
+  qrScans?: {
+    id: string;
+    venueId: string | null;
+    screenId: string;
+    targetUrl: string;
+    userAgent: string | null;
+    scannedAt: string;
+  }[];
+  auditLogs?: AuditLogEntry[];
+  commercialLeads?: CommercialLead[];
 }

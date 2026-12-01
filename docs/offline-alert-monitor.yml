@@ -1,0 +1,25 @@
+name: TYM Screen Offline Alert Monitor (10-min SLA)
+
+on:
+  schedule:
+    # Runs every 10 minutes to bypass Vercel Hobby Plan 1x/day cron limit
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+jobs:
+  check-offline-tvs:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger TYM Screen Offline Alert Sweep
+        env:
+          TYM_CRON_SECRET: ${{ secrets.TYM_CRON_SECRET }}
+          TYM_STUDIO_URL: ${{ vars.TYM_STUDIO_URL || 'https://tym-screen.vercel.app' }}
+        run: |
+          if [ -z "$TYM_CRON_SECRET" ]; then
+            echo "TYM_CRON_SECRET is not configured yet in GitHub Actions Secrets — skipping alert sweep."
+            exit 0
+          fi
+          curl -fsS --max-time 25 \
+            -H "Authorization: Bearer $TYM_CRON_SECRET" \
+            "$TYM_STUDIO_URL/api/alerts?cron=1"
+          echo ""

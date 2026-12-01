@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import type { AlertSettings } from './types';
 
 export const ALLOWED_MEDIA_MIME_TYPES = new Set<string>([
@@ -266,4 +267,61 @@ export function findForbiddenVenueOwnerScreenFields(body: Record<string, unknown
     }
   }
   return found;
+}
+
+/**
+ * Validates public customer-facing URLs (e.g. QR code target links) to prevent
+ * javascript:, data:, or internal-network open-redirect abuse.
+ */
+export function isSafeExternalUrl(rawUrl: string | undefined | null): boolean {
+  const trimmed = rawUrl?.trim();
+  if (!trimmed || trimmed.length > 2048) return false;
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return false;
+  }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
+  if (parsed.username || parsed.password) return false;
+  if (isBlockedHostname(parsed.hostname)) return false;
+  return true;
+}
+
+/**
+ * Zero-dependency Stripe-Signature HMAC-SHA256 verifier with replay window protection.
+ */
+export function verifyStripeWebhookSignature(params: {
+  rawBody: string;
+  signatureHeader: string | null;
+  webhookSecret: string;
+  toleranceSec?: number;
+  nowSec?: number;
+}): boolean {
+  const { rawBody, signatureHeader, webhookSecret } = params;
+  if (!signatureHeader || !webhookSecret.trim()) return false;
+  const toleranceSec = params.toleranceSec ?? 300;
+  const nowSec = params.nowSec ?? Math.floor(Date.now() / 1000);
+
+  let timestamp = 0;
+  const v1Sigs: string[] = [];
+  for (const part of signatureHeader.split(',')) {
+    const [k, v] = part.trim().split('=');
+    if (k === 't') timestamp = Number(v);
+    if (k === 'v1' && v) v1Sigs.push(v);
+  }
+  if (!timestamp || !Number.isFinite(timestamp) || v1Sigs.length === 0) return false;
+  if (Math.abs(nowSec - timestamp) > toleranceSec) return false;
+
+  const expected = crypto
+    .createHmac('sha256', webhookSecret.trim())
+    .update(`${timestamp}.${rawBody}`, 'utf8')
+    .digest('hex');
+  const expectedBuf = Buffer.from(expected, 'utf8');
+
+  return v1Sigs.some((sig) => {
+    const sigBuf = Buffer.from(sig, 'utf8');
+    if (sigBuf.length !== expectedBuf.length) return false;
+    return crypto.timingSafeEqual(sigBuf, expectedBuf);
+  });
 }

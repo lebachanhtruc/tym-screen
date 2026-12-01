@@ -5,6 +5,8 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type {
   ActiveHoursConfig,
   AlertSettings,
+  AuditLogEntry,
+  CommercialLead,
   DeviceSyncManifest,
   FlashNoticeConfig,
   HeartbeatPayload,
@@ -18,6 +20,8 @@ import type {
   ProofOfPlayClipSummary,
   ProofOfPlayReport,
   ProofOfPlayScreenSummary,
+  QrScanDailyPoint,
+  QrScanScreenSummary,
   ScaleMode,
   Screen,
   ScreenSchedule,
@@ -25,12 +29,15 @@ import type {
   StudioUser,
   StudioUserRole,
   Venue,
+  VenueBillingStatus,
+  VenuePlanTier,
   VisionAuditResult,
 } from './types';
 import { getLocalMediaDir, resolveSafeLocalMediaPath } from './r2';
 import { compareSemver, getLatestAppRelease } from './app-release';
 import { isWithinActiveHours } from './schedule-evaluator';
 import { hashPassword, verifyPassword } from './auth';
+import { isSafeExternalUrl } from './security';
 
 const DEFAULT_ORG_ID = '11111111-1111-4111-8111-111111111111';
 const DEFAULT_VENUE_ID = '22222222-2222-4222-8222-222222222222';
@@ -327,6 +334,14 @@ export async function getDashboardState(): Promise<{
         timezone: v.timezone,
         address: v.address,
         phone: v.phone,
+        billingStatus: (v.billing_status as VenueBillingStatus | undefined) ?? 'active',
+        planTier: (v.plan_tier as VenuePlanTier | undefined) ?? 'pro',
+        monthlyPriceCad: typeof v.monthly_price_cad === 'number' ? v.monthly_price_cad : 69,
+        maxScreens: typeof v.max_screens === 'number' ? v.max_screens : 3,
+        billingPeriodEnd: v.billing_period_end ?? null,
+        stripeCustomerId: v.stripe_customer_id ?? null,
+        stripeSubscriptionId: v.stripe_subscription_id ?? null,
+        suspendedReason: v.suspended_reason ?? null,
         createdAt: v.created_at,
       })),
       mediaAssets: (mediaRes.data ?? []).map((m) => ({
@@ -409,7 +424,13 @@ export async function getDashboardState(): Promise<{
   const data = readLocalStore();
   return {
     mode: 'local',
-    venues: data.venues,
+    venues: data.venues.map((v) => ({
+      ...v,
+      billingStatus: v.billingStatus ?? 'active',
+      planTier: v.planTier ?? 'pro',
+      monthlyPriceCad: typeof v.monthlyPriceCad === 'number' ? v.monthlyPriceCad : 69,
+      maxScreens: typeof v.maxScreens === 'number' ? v.maxScreens : 3,
+    })),
     mediaAssets: data.mediaAssets,
     playlists: data.playlists,
     screens: data.screens
@@ -431,20 +452,45 @@ export async function createVenue(input: {
   timezone: string;
   address?: string;
   phone?: string;
+  billingStatus?: VenueBillingStatus;
+  planTier?: VenuePlanTier;
+  monthlyPriceCad?: number;
+  maxScreens?: number;
 }): Promise<Venue> {
+  const billingStatus: VenueBillingStatus = input.billingStatus ?? 'trial';
+  const planTier: VenuePlanTier = input.planTier ?? 'pro';
+  const monthlyPriceCad = typeof input.monthlyPriceCad === 'number' ? input.monthlyPriceCad : planTier === 'starter' ? 39 : planTier === 'agency' ? 149 : 89;
+  const maxScreens = typeof input.maxScreens === 'number' ? input.maxScreens : planTier === 'starter' ? 1 : planTier === 'agency' ? 10 : 3;
+
   const sb = getSupabaseAdmin();
   if (sb) {
-    const { data, error } = await sb
-      .from('venues')
-      .insert({
-        org_id: DEFAULT_ORG_ID,
-        name: input.name,
-        timezone: input.timezone || 'America/Toronto',
-        address: input.address || null,
-        phone: input.phone || null,
-      })
-      .select()
-      .single();
+    const extendedPayload = {
+      org_id: DEFAULT_ORG_ID,
+      name: input.name,
+      timezone: input.timezone || 'America/Toronto',
+      address: input.address || null,
+      phone: input.phone || null,
+      billing_status: billingStatus,
+      plan_tier: planTier,
+      monthly_price_cad: monthlyPriceCad,
+      max_screens: maxScreens,
+    };
+    let { data, error } = await sb.from('venues').insert(extendedPayload).select().single();
+    if (error && /column .* does not exist/i.test(error.message)) {
+      const fallback = await sb
+        .from('venues')
+        .insert({
+          org_id: DEFAULT_ORG_ID,
+          name: input.name,
+          timezone: input.timezone || 'America/Toronto',
+          address: input.address || null,
+          phone: input.phone || null,
+        })
+        .select()
+        .single();
+      data = fallback.data;
+      error = fallback.error;
+    }
     if (error) throw error;
     return {
       id: data.id,
@@ -453,6 +499,14 @@ export async function createVenue(input: {
       timezone: data.timezone,
       address: data.address,
       phone: data.phone,
+      billingStatus: (data.billing_status as VenueBillingStatus | undefined) ?? billingStatus,
+      planTier: (data.plan_tier as VenuePlanTier | undefined) ?? planTier,
+      monthlyPriceCad: typeof data.monthly_price_cad === 'number' ? data.monthly_price_cad : monthlyPriceCad,
+      maxScreens: typeof data.max_screens === 'number' ? data.max_screens : maxScreens,
+      billingPeriodEnd: data.billing_period_end ?? null,
+      stripeCustomerId: data.stripe_customer_id ?? null,
+      stripeSubscriptionId: data.stripe_subscription_id ?? null,
+      suspendedReason: data.suspended_reason ?? null,
       createdAt: data.created_at,
     };
   }
@@ -465,6 +519,14 @@ export async function createVenue(input: {
     timezone: input.timezone || 'America/Toronto',
     address: input.address?.trim() || null,
     phone: input.phone?.trim() || null,
+    billingStatus,
+    planTier,
+    monthlyPriceCad,
+    maxScreens,
+    billingPeriodEnd: null,
+    stripeCustomerId: null,
+    stripeSubscriptionId: null,
+    suspendedReason: null,
     createdAt: new Date().toISOString(),
   };
   store.venues.push(venue);
@@ -1188,6 +1250,31 @@ export async function buildDeviceSyncManifest(
     }));
 
   const latestRelease = getLatestAppRelease();
+  const isSuspended = venue?.billingStatus === 'suspended';
+
+  // Wrap QR code URL through tracked /q/<screenId> endpoint so every customer scan is counted for ROI
+  const rawOverlay = screen.overlayConfig ?? null;
+  const trackedOverlay: OverlayConfig | null =
+    rawOverlay && rawOverlay.qrEnabled && rawOverlay.qrUrl && isSafeExternalUrl(rawOverlay.qrUrl)
+      ? {
+          ...rawOverlay,
+          qrUrl: `${origin}/q/${screen.id}`,
+        }
+      : rawOverlay;
+
+  // Enforce subscription suspension cleanly on physical TVs
+  const effectiveFlashNotice: FlashNoticeConfig | null = isSuspended
+    ? {
+        enabled: true,
+        title: 'Service suspendu · Tạm ngưng dịch vụ',
+        message:
+          venue?.suspendedReason?.trim() ||
+          'Gói dịch vụ TYM Screen của quán cần được gia hạn. Vui lòng liên hệ TYM Production để mở lại màn hình trong 5 giây.',
+        theme: 'gold',
+        mode: 'fullscreen',
+        expiresAt: null,
+      }
+    : screen.flashNotice ?? null;
 
   const manifest: DeviceSyncManifest = {
     screenId: screen.id,
@@ -1201,8 +1288,8 @@ export async function buildDeviceSyncManifest(
     volumePct: typeof screen.volumePct === 'number' ? screen.volumePct : 100,
     defaultPlaylistId: screen.defaultPlaylistId ?? null,
     activeHours: screen.activeHours ?? null,
-    flashNotice: screen.flashNotice ?? null,
-    overlayConfig: screen.overlayConfig ?? null,
+    flashNotice: effectiveFlashNotice,
+    overlayConfig: isSuspended ? null : trackedOverlay,
     pixelShiftEnabled: Boolean(screen.pixelShiftEnabled),
     dailyRestartHour: screen.dailyRestartHour !== undefined ? screen.dailyRestartHour : 4,
     restartRequestedAt: screen.restartRequestedAt ?? null,
@@ -1233,8 +1320,8 @@ export async function buildDeviceSyncManifest(
     serverTimeIso: new Date().toISOString(),
   };
 
-  // Include latest app versionCode in ETag so new APK releases trigger automatic background pre-download
-  const etag = `W/"${screen.id}-v${screen.manifestVersion}-app${latestRelease.versionCode}"`;
+  // Include latest app versionCode & billing status in ETag so OTA or suspension updates apply within 60s
+  const etag = `W/"${screen.id}-v${screen.manifestVersion}-app${latestRelease.versionCode}-${venue?.billingStatus ?? 'active'}"`;
   return { manifest, etag };
 }
 
@@ -1426,20 +1513,40 @@ export async function updateVenue(
     timezone?: string;
     address?: string | null;
     phone?: string | null;
+    billingStatus?: VenueBillingStatus;
+    planTier?: VenuePlanTier;
+    monthlyPriceCad?: number;
+    maxScreens?: number;
+    billingPeriodEnd?: string | null;
+    stripeCustomerId?: string | null;
+    stripeSubscriptionId?: string | null;
+    suspendedReason?: string | null;
   }
 ): Promise<Venue> {
   const sb = getSupabaseAdmin();
   if (sb) {
     const { data: cur } = await sb.from('venues').select('*').eq('id', venueId).single();
     if (!cur) throw new Error('Venue not found');
+    const extendedUpdate: Record<string, unknown> = {
+      name: patch.name !== undefined ? patch.name.trim() : cur.name,
+      timezone: patch.timezone ?? cur.timezone,
+      address: patch.address !== undefined ? patch.address : cur.address,
+      phone: patch.phone !== undefined ? patch.phone : cur.phone,
+    };
+    if (patch.billingStatus !== undefined) extendedUpdate.billing_status = patch.billingStatus;
+    if (patch.planTier !== undefined) extendedUpdate.plan_tier = patch.planTier;
+    if (patch.monthlyPriceCad !== undefined) extendedUpdate.monthly_price_cad = patch.monthlyPriceCad;
+    if (patch.maxScreens !== undefined) extendedUpdate.max_screens = patch.maxScreens;
+    if (patch.billingPeriodEnd !== undefined) extendedUpdate.billing_period_end = patch.billingPeriodEnd;
+    if (patch.stripeCustomerId !== undefined) extendedUpdate.stripe_customer_id = patch.stripeCustomerId;
+    if (patch.stripeSubscriptionId !== undefined) {
+      extendedUpdate.stripe_subscription_id = patch.stripeSubscriptionId;
+    }
+    if (patch.suspendedReason !== undefined) extendedUpdate.suspended_reason = patch.suspendedReason;
+
     const { data, error } = await sb
       .from('venues')
-      .update({
-        name: patch.name !== undefined ? patch.name.trim() : cur.name,
-        timezone: patch.timezone ?? cur.timezone,
-        address: patch.address !== undefined ? patch.address : cur.address,
-        phone: patch.phone !== undefined ? patch.phone : cur.phone,
-      })
+      .update(extendedUpdate)
       .eq('id', venueId)
       .select()
       .single();
@@ -1451,6 +1558,14 @@ export async function updateVenue(
       timezone: data.timezone,
       address: data.address,
       phone: data.phone,
+      billingStatus: (data.billing_status as VenueBillingStatus | undefined) ?? 'active',
+      planTier: (data.plan_tier as VenuePlanTier | undefined) ?? 'pro',
+      monthlyPriceCad: typeof data.monthly_price_cad === 'number' ? data.monthly_price_cad : 69,
+      maxScreens: typeof data.max_screens === 'number' ? data.max_screens : 3,
+      billingPeriodEnd: data.billing_period_end ?? null,
+      stripeCustomerId: data.stripe_customer_id ?? null,
+      stripeSubscriptionId: data.stripe_subscription_id ?? null,
+      suspendedReason: data.suspended_reason ?? null,
       createdAt: data.created_at,
     };
   }
@@ -1462,6 +1577,14 @@ export async function updateVenue(
   if (patch.timezone !== undefined) v.timezone = patch.timezone;
   if (patch.address !== undefined) v.address = patch.address;
   if (patch.phone !== undefined) v.phone = patch.phone;
+  if (patch.billingStatus !== undefined) v.billingStatus = patch.billingStatus;
+  if (patch.planTier !== undefined) v.planTier = patch.planTier;
+  if (patch.monthlyPriceCad !== undefined) v.monthlyPriceCad = patch.monthlyPriceCad;
+  if (patch.maxScreens !== undefined) v.maxScreens = patch.maxScreens;
+  if (patch.billingPeriodEnd !== undefined) v.billingPeriodEnd = patch.billingPeriodEnd;
+  if (patch.stripeCustomerId !== undefined) v.stripeCustomerId = patch.stripeCustomerId;
+  if (patch.stripeSubscriptionId !== undefined) v.stripeSubscriptionId = patch.stripeSubscriptionId;
+  if (patch.suspendedReason !== undefined) v.suspendedReason = patch.suspendedReason;
   saveLocalStore(store);
   return v;
 }
@@ -2005,14 +2128,69 @@ export async function getProofOfPlayReport(params: {
       sharePct: totalActive > 0 ? Math.round((activeMinutes / totalActive) * 100) : 0,
     }));
 
+  // Aggregate QR Scan ROI events (gracefully returns 0 if migration 009 not applied yet)
+  let qrRows: { screen_id: string; scanned_at: string }[] = [];
+  if (sb) {
+    const screenIds = Array.from(screenIdSet);
+    if (screenIds.length > 0) {
+      const { data, error } = await sb
+        .from('qr_scan_events')
+        .select('screen_id, scanned_at')
+        .in('screen_id', screenIds)
+        .gte('scanned_at', sinceIso)
+        .order('scanned_at', { ascending: false })
+        .limit(10000);
+      if (!error && data) {
+        qrRows = data as { screen_id: string; scanned_at: string }[];
+      }
+    }
+  } else {
+    const store = readLocalStore();
+    qrRows = (store.qrScans ?? [])
+      .filter((q) => screenIdSet.has(q.screenId) && q.scannedAt >= sinceIso)
+      .map((q) => ({ screen_id: q.screenId, scanned_at: q.scannedAt }));
+  }
+
+  const qrByScreenMap = new Map<string, { scans: number; lastScannedAt: string | null }>();
+  const qrByDayMap = new Map<string, number>();
+  for (const q of qrRows) {
+    const cur = qrByScreenMap.get(q.screen_id) ?? { scans: 0, lastScannedAt: null };
+    cur.scans += 1;
+    if (!cur.lastScannedAt || q.scanned_at > cur.lastScannedAt) {
+      cur.lastScannedAt = q.scanned_at;
+    }
+    qrByScreenMap.set(q.screen_id, cur);
+    const dayKey = q.scanned_at.slice(0, 10);
+    qrByDayMap.set(dayKey, (qrByDayMap.get(dayKey) ?? 0) + 1);
+  }
+
+  const qrScansByScreen: QrScanScreenSummary[] = scopedScreens.map((s) => {
+    const info = qrByScreenMap.get(s.id) ?? { scans: 0, lastScannedAt: null };
+    const venue = state.venues.find((v) => v.id === s.venueId);
+    return {
+      screenId: s.id,
+      screenName: s.name,
+      venueName: venue?.name ?? 'TYM Screen',
+      scans: info.scans,
+      lastScannedAt: info.lastScannedAt,
+    };
+  });
+
+  const dailyQrScans: QrScanDailyPoint[] = Array.from(qrByDayMap.entries())
+    .sort((a, b) => a[0].localeCompare(b[0]))
+    .map(([date, scans]) => ({ date, scans }));
+
   return {
     days,
     generatedAt: new Date().toISOString(),
     totalOnlineHours: Number((totalOnline / 60).toFixed(2)),
     totalPlaybackHours: Number((totalActive / 60).toFixed(2)),
     totalBlackoutHours: Number((totalBlackout / 60).toFixed(2)),
+    totalQrScans: qrRows.length,
     screens,
     clips,
+    qrScansByScreen,
+    dailyQrScans,
   };
 }
 
@@ -2125,4 +2303,337 @@ export async function saveScreenVisionAudit(
     saveLocalStore(store);
   }
   return audit;
+}
+
+// ============================================================================
+// FOUNDER PHASE 1 -> 2: PASSWORD SELF-SERVICE, QR TRACKING, AUDIT LOG, BILLING & LEADS
+// ============================================================================
+
+export async function changeStudioUserPassword(params: {
+  userId: string;
+  currentPassword: string;
+  newPassword: string;
+}): Promise<void> {
+  if (params.newPassword.length < 8) {
+    throw new Error('Mật khẩu mới phải có ít nhất 8 ký tự.');
+  }
+  const newHash = hashPassword(params.newPassword);
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { data, error } = await sb
+      .from('studio_users')
+      .select('id, password_hash')
+      .eq('id', params.userId)
+      .eq('active', true)
+      .maybeSingle();
+    if (error || !data) throw new Error('Không tìm thấy tài khoản.');
+    if (!verifyPassword(params.currentPassword, data.password_hash)) {
+      throw new Error('Mật khẩu hiện tại không đúng.');
+    }
+    const { error: upErr } = await sb
+      .from('studio_users')
+      .update({ password_hash: newHash })
+      .eq('id', params.userId);
+    if (upErr) throw upErr;
+    return;
+  }
+
+  const store = readLocalStore();
+  const u = (store.studioUsers ?? []).find((x) => x.id === params.userId && x.active);
+  if (!u) throw new Error('Không tìm thấy tài khoản.');
+  if (!verifyPassword(params.currentPassword, u.passwordHash)) {
+    throw new Error('Mật khẩu hiện tại không đúng.');
+  }
+  u.passwordHash = newHash;
+  saveLocalStore(store);
+}
+
+export async function isVenueSuspended(venueId: string | null | undefined): Promise<boolean> {
+  if (!venueId) return false;
+  const state = await getDashboardState();
+  const v = state.venues.find((x) => x.id === venueId);
+  return v?.billingStatus === 'suspended';
+}
+
+export async function resolveAndRecordQrScan(params: {
+  screenId: string;
+  userAgent?: string | null;
+  country?: string | null;
+}): Promise<{ targetUrl: string; screenName: string } | null> {
+  const sb = getSupabaseAdmin();
+  let screen: {
+    id: string;
+    orgId: string | null;
+    venueId: string | null;
+    name: string;
+    overlayConfig: OverlayConfig | null;
+  } | null = null;
+
+  if (sb) {
+    const { data } = await sb
+      .from('screens')
+      .select('id, org_id, venue_id, name, overlay_config')
+      .eq('id', params.screenId)
+      .maybeSingle();
+    if (data) {
+      screen = {
+        id: data.id,
+        orgId: data.org_id,
+        venueId: data.venue_id,
+        name: data.name,
+        overlayConfig: (data.overlay_config as OverlayConfig | null) ?? null,
+      };
+    }
+  } else {
+    const store = readLocalStore();
+    const s = store.screens.find((x) => x.id === params.screenId);
+    if (s) {
+      screen = {
+        id: s.id,
+        orgId: s.orgId ?? DEFAULT_ORG_ID,
+        venueId: s.venueId ?? null,
+        name: s.name,
+        overlayConfig: s.overlayConfig ?? null,
+      };
+    }
+  }
+
+  if (!screen) return null;
+  const rawTarget = screen.overlayConfig?.qrUrl?.trim();
+  if (!rawTarget || !isSafeExternalUrl(rawTarget)) return null;
+
+  // Record scan non-fatally so customer redirect is ALWAYS instant and reliable
+  try {
+    if (sb) {
+      await sb.from('qr_scan_events').insert({
+        org_id: screen.orgId ?? DEFAULT_ORG_ID,
+        venue_id: screen.venueId,
+        screen_id: screen.id,
+        target_url: rawTarget,
+        user_agent: params.userAgent?.slice(0, 240) ?? null,
+        country: params.country?.slice(0, 8) ?? null,
+      });
+    } else {
+      const store = readLocalStore();
+      store.qrScans = store.qrScans ?? [];
+      store.qrScans.unshift({
+        id: crypto.randomUUID(),
+        venueId: screen.venueId,
+        screenId: screen.id,
+        targetUrl: rawTarget,
+        userAgent: params.userAgent?.slice(0, 240) ?? null,
+        scannedAt: new Date().toISOString(),
+      });
+      if (store.qrScans.length > 5000) store.qrScans.length = 5000;
+      saveLocalStore(store);
+    }
+  } catch {
+    // Ignore logging errors (e.g. before migration 009 is applied)
+  }
+
+  return { targetUrl: rawTarget, screenName: screen.name };
+}
+
+export async function recordAuditLog(entry: {
+  session: StudioSession;
+  venueId?: string | null;
+  action: string;
+  targetType: string;
+  targetId?: string | null;
+  targetName?: string | null;
+  summary: string;
+}): Promise<void> {
+  const effectiveVenueId = entry.venueId ?? entry.session.venueId ?? null;
+  const now = new Date().toISOString();
+  try {
+    const sb = getSupabaseAdmin();
+    if (sb) {
+      await sb.from('audit_logs').insert({
+        org_id: DEFAULT_ORG_ID,
+        venue_id: effectiveVenueId,
+        actor_email: entry.session.email,
+        actor_role: entry.session.role,
+        action: entry.action,
+        target_type: entry.targetType,
+        target_id: entry.targetId ?? null,
+        target_name: entry.targetName ?? null,
+        summary: entry.summary.slice(0, 300),
+      });
+      return;
+    }
+
+    const store = readLocalStore();
+    store.auditLogs = store.auditLogs ?? [];
+    store.auditLogs.unshift({
+      id: crypto.randomUUID(),
+      orgId: DEFAULT_ORG_ID,
+      venueId: effectiveVenueId,
+      actorEmail: entry.session.email,
+      actorRole: entry.session.role,
+      action: entry.action,
+      targetType: entry.targetType,
+      targetId: entry.targetId ?? null,
+      targetName: entry.targetName ?? null,
+      summary: entry.summary.slice(0, 300),
+      createdAt: now,
+    });
+    if (store.auditLogs.length > 500) store.auditLogs.length = 500;
+    saveLocalStore(store);
+  } catch {
+    // Never block primary mutation if audit_logs migration isn't applied yet
+  }
+}
+
+export async function listAuditLogs(params: {
+  venueId?: string | null;
+  limit?: number;
+}): Promise<AuditLogEntry[]> {
+  const limit = Math.max(1, Math.min(200, params.limit ?? 50));
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    let query = sb
+      .from('audit_logs')
+      .select('*')
+      .order('created_at', { ascending: false })
+      .limit(limit);
+    if (params.venueId) {
+      query = query.eq('venue_id', params.venueId);
+    }
+    const { data, error } = await query;
+    if (error || !data) return [];
+    return data.map((row) => ({
+      id: row.id,
+      orgId: row.org_id,
+      venueId: row.venue_id,
+      actorEmail: row.actor_email,
+      actorRole: row.actor_role,
+      action: row.action,
+      targetType: row.target_type,
+      targetId: row.target_id,
+      targetName: row.target_name,
+      summary: row.summary,
+      createdAt: row.created_at,
+    }));
+  }
+
+  const store = readLocalStore();
+  const list = store.auditLogs ?? [];
+  const filtered = params.venueId ? list.filter((x) => x.venueId === params.venueId) : list;
+  return filtered.slice(0, limit);
+}
+
+export async function createCommercialLead(input: {
+  businessName: string;
+  contactName: string;
+  phoneOrEmail: string;
+  screenCount?: number;
+  planInterest?: string;
+  notes?: string | null;
+}): Promise<CommercialLead> {
+  const clean = {
+    businessName: input.businessName.trim().slice(0, 120),
+    contactName: input.contactName.trim().slice(0, 100),
+    phoneOrEmail: input.phoneOrEmail.trim().slice(0, 140),
+    screenCount: Math.max(1, Math.min(200, Math.round(input.screenCount ?? 1))),
+    planInterest: (input.planInterest || 'pro').slice(0, 40),
+    notes: input.notes?.trim().slice(0, 600) || null,
+  };
+  const now = new Date().toISOString();
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { data, error } = await sb
+      .from('commercial_leads')
+      .insert({
+        business_name: clean.businessName,
+        contact_name: clean.contactName,
+        phone_or_email: clean.phoneOrEmail,
+        screen_count: clean.screenCount,
+        plan_interest: clean.planInterest,
+        notes: clean.notes,
+        status: 'new',
+      })
+      .select()
+      .single();
+    if (!error && data) {
+      return {
+        id: data.id,
+        businessName: data.business_name,
+        contactName: data.contact_name,
+        phoneOrEmail: data.phone_or_email,
+        screenCount: data.screen_count,
+        planInterest: data.plan_interest,
+        notes: data.notes,
+        status: data.status,
+        createdAt: data.created_at,
+      };
+    }
+  }
+
+  // Fallback to local store (or transient lead object if Supabase table not yet migrated)
+  const lead: CommercialLead = {
+    id: crypto.randomUUID(),
+    ...clean,
+    status: 'new',
+    createdAt: now,
+  };
+  if (!sb) {
+    const store = readLocalStore();
+    store.commercialLeads = store.commercialLeads ?? [];
+    store.commercialLeads.unshift(lead);
+    saveLocalStore(store);
+  }
+  return lead;
+}
+
+export async function listCommercialLeads(limit = 50): Promise<CommercialLead[]> {
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { data, error } = await sb
+      .from('commercial_leads')
+      .select('*')
+      .order('created_at', { ascending: false })
+      .limit(limit);
+    if (error || !data) return [];
+    return data.map((row) => ({
+      id: row.id,
+      businessName: row.business_name,
+      contactName: row.contact_name,
+      phoneOrEmail: row.phone_or_email,
+      screenCount: row.screen_count,
+      planInterest: row.plan_interest,
+      notes: row.notes,
+      status: row.status,
+      createdAt: row.created_at,
+    }));
+  }
+  const store = readLocalStore();
+  return (store.commercialLeads ?? []).slice(0, limit);
+}
+
+export async function updateVenueByStripeIdentifier(params: {
+  venueId?: string | null;
+  stripeCustomerId?: string | null;
+  stripeSubscriptionId?: string | null;
+  billingStatus: VenueBillingStatus;
+  billingPeriodEnd?: string | null;
+  suspendedReason?: string | null;
+}): Promise<Venue | null> {
+  const state = await getDashboardState();
+  const match = state.venues.find(
+    (v) =>
+      (params.venueId && v.id === params.venueId) ||
+      (params.stripeSubscriptionId && v.stripeSubscriptionId === params.stripeSubscriptionId) ||
+      (params.stripeCustomerId && v.stripeCustomerId === params.stripeCustomerId)
+  );
+  if (!match) return null;
+  return updateVenue(match.id, {
+    billingStatus: params.billingStatus,
+    billingPeriodEnd: params.billingPeriodEnd ?? match.billingPeriodEnd ?? null,
+    stripeCustomerId: params.stripeCustomerId ?? match.stripeCustomerId ?? null,
+    stripeSubscriptionId: params.stripeSubscriptionId ?? match.stripeSubscriptionId ?? null,
+    suspendedReason:
+      params.billingStatus === 'suspended'
+        ? params.suspendedReason ?? 'Thanh toán gói dịch vụ quá hạn (Stripe).'
+        : null,
+  });
 }

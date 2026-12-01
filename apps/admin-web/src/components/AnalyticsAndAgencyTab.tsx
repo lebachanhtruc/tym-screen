@@ -2,19 +2,32 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import {
+  Activity,
   BarChart3,
   Download,
   Globe,
+  Inbox,
+  Printer,
+  QrCode,
   RefreshCw,
   ShieldCheck,
   Trash2,
   UserPlus,
   Users,
 } from 'lucide-react';
-import type { ProofOfPlayReport, StudioUser, Venue } from '@/lib/types';
+import type {
+  AuditLogEntry,
+  CommercialLead,
+  ProofOfPlayReport,
+  StudioUser,
+  Venue,
+} from '@/lib/types';
+import type { StudioLocale } from '@/lib/i18n';
+import { ConfirmModal, type ConfirmDialogState } from './ConfirmModal';
 
 interface Props {
   isAdmin: boolean;
+  locale?: StudioLocale;
   venues: Venue[];
   selectedVenueFilter: string;
   studioUsers: StudioUser[];
@@ -23,8 +36,75 @@ interface Props {
   onToast: (msg: string) => void;
 }
 
+const REPORT_COPY = {
+  vi: {
+    title: 'Báo Cáo Lượt Phát & Hiệu Quả QR (Proof of Play + ROI)',
+    subtitle: 'Tổng hợp giờ phát thực tế mỗi 60 giây & số lượt khách hàng quét mã QR trên TV.',
+    daysUnit: 'ngày',
+    exportCsv: 'Xuất CSV',
+    printPdf: 'In / Lưu PDF',
+    kpiOnline: 'Tổng Giờ TV Online',
+    kpiPlayback: 'Giờ Phát Quảng Cáo',
+    kpiSleep: 'Giờ Ngủ Tiết Kiệm',
+    kpiQr: 'Lượt Khách Quét QR',
+    hours: 'giờ',
+    scans: 'lượt quét',
+    perScreen: 'Thời Lượng & Lượt Quét Theo Màn Hình',
+    perClip: 'Phân Bổ Thời Lượng Theo Video / Clip',
+    auditTitle: 'Nhật Ký Hoạt Động (Audit Log)',
+    auditSub: 'Ghi nhận ai vừa đổi video, bật khuyến mãi, đổi mật khẩu hay cập nhật gói cước.',
+    auditEmpty: 'Chưa có thao tác nào được ghi nhận gần đây.',
+    leadsTitle: 'Khách Đăng Ký Demo Từ Trang Chủ',
+    leadsSub: 'Yêu cầu tư vấn lắp TV gửi trực tiếp từ Landing Page.',
+    leadsEmpty: 'Chưa có khách đăng ký demo mới.',
+  },
+  fr: {
+    title: 'Rapports de Diffusion & Scans QR (Proof of Play + ROI)',
+    subtitle: 'Heures de diffusion réelles (heartbeat 60 s) et scans QR mesurés en salle.',
+    daysUnit: 'jours',
+    exportCsv: 'Exporter CSV',
+    printPdf: 'Imprimer / PDF',
+    kpiOnline: 'Heures TV En ligne',
+    kpiPlayback: 'Heures de Diffusion',
+    kpiSleep: 'Heures Veille Éco',
+    kpiQr: 'Scans QR Clients',
+    hours: 'h',
+    scans: 'scans',
+    perScreen: 'Performance & Scans QR par Écran',
+    perClip: 'Temps de Diffusion par Vidéo / Clip',
+    auditTitle: 'Journal d’Activité (Audit Log)',
+    auditSub: 'Traçabilité des changements de playlists, promotions, mots de passe et forfaits.',
+    auditEmpty: 'Aucune activité enregistrée récemment.',
+    leadsTitle: 'Demandes de Démo (Page d’accueil)',
+    leadsSub: 'Prospects ayant soumis le formulaire commercial.',
+    leadsEmpty: 'Aucune demande de démo reçue pour le moment.',
+  },
+  en: {
+    title: 'Proof of Play & QR ROI Analytics',
+    subtitle: 'Verified 60-second playback telemetry and real customer QR scan counts.',
+    daysUnit: 'days',
+    exportCsv: 'Export CSV',
+    printPdf: 'Print / PDF',
+    kpiOnline: 'Total TV Online',
+    kpiPlayback: 'Active Playback',
+    kpiSleep: 'Power-Save Sleep',
+    kpiQr: 'Customer QR Scans',
+    hours: 'hrs',
+    scans: 'scans',
+    perScreen: 'Performance & QR Scans by Screen',
+    perClip: 'Playback Share by Video / Clip',
+    auditTitle: 'Activity Audit Log',
+    auditSub: 'Tracks who changed playlists, promos, passwords, or billing status.',
+    auditEmpty: 'No recent activity recorded yet.',
+    leadsTitle: 'Incoming Commercial Demo Leads',
+    leadsSub: 'Restaurant leads submitted from the public Landing Page.',
+    leadsEmpty: 'No demo leads yet.',
+  },
+} as const;
+
 export function AnalyticsAndAgencyTab({
   isAdmin,
+  locale = 'vi',
   venues,
   selectedVenueFilter,
   studioUsers,
@@ -32,9 +112,14 @@ export function AnalyticsAndAgencyTab({
   onRefreshState,
   onToast,
 }: Props) {
+  const copy = REPORT_COPY[locale];
   const [days, setDays] = useState<number>(30);
   const [report, setReport] = useState<ProofOfPlayReport | null>(null);
   const [loadingReport, setLoadingReport] = useState(true);
+  const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
+  const [leads, setLeads] = useState<CommercialLead[]>([]);
+  const [confirmDialog, setConfirmDialog] = useState<ConfirmDialogState | null>(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
 
   // Client Portal user form
   const [userName, setUserName] = useState('');
@@ -52,16 +137,33 @@ export function AnalyticsAndAgencyTab({
     try {
       const qs = new URLSearchParams({ days: String(days) });
       if (selectedVenueFilter !== 'all') qs.set('venueId', selectedVenueFilter);
-      const res = await fetch(`/api/analytics/proof-of-play?${qs.toString()}`, {
-        cache: 'no-store',
-      });
-      if (res.ok) {
-        setReport((await res.json()) as ProofOfPlayReport);
+      const auditQs = new URLSearchParams({ limit: '25' });
+      if (selectedVenueFilter !== 'all') auditQs.set('venueId', selectedVenueFilter);
+
+      const reqs: Promise<Response>[] = [
+        fetch(`/api/analytics/proof-of-play?${qs.toString()}`, { cache: 'no-store' }),
+        fetch(`/api/audit-logs?${auditQs.toString()}`, { cache: 'no-store' }),
+      ];
+      if (isAdmin) {
+        reqs.push(fetch('/api/leads', { cache: 'no-store' }));
+      }
+
+      const [popRes, auditRes, leadsRes] = await Promise.all(reqs);
+      if (popRes.ok) {
+        setReport((await popRes.json()) as ProofOfPlayReport);
+      }
+      if (auditRes.ok) {
+        const d = (await auditRes.json()) as { logs?: AuditLogEntry[] };
+        setAuditLogs(d.logs ?? []);
+      }
+      if (leadsRes?.ok) {
+        const d = (await leadsRes.json()) as { leads?: CommercialLead[] };
+        setLeads(d.leads ?? []);
       }
     } finally {
       setLoadingReport(false);
     }
-  }, [days, selectedVenueFilter]);
+  }, [days, selectedVenueFilter, isAdmin]);
 
   useEffect(() => {
     void loadReport();
@@ -95,19 +197,28 @@ export function AnalyticsAndAgencyTab({
       setUserEmail('');
       setUserPassword('');
       await onRefreshState();
+      await loadReport();
       onToast('Đã cấp tài khoản Cổng Chủ Quán thành công!');
     } finally {
       setCreatingUser(false);
     }
   }
 
-  async function handleDeleteUser(u: StudioUser) {
-    if (!window.confirm(`Thu hồi và xóa tài khoản "${u.email}"?`)) return;
-    const res = await fetch(`/api/users?id=${encodeURIComponent(u.id)}`, { method: 'DELETE' });
-    if (res.ok) {
-      await onRefreshState();
-      onToast(`Đã thu hồi tài khoản ${u.email}`);
-    }
+  function requestDeleteUser(u: StudioUser) {
+    setConfirmDialog({
+      title: `Thu hồi tài khoản "${u.displayName}"?`,
+      message: `Tài khoản ${u.email} sẽ không thể đăng nhập vào Cổng Chủ Quán được nữa.`,
+      confirmLabel: 'Thu hồi & Xóa',
+      destructive: true,
+      onConfirm: async () => {
+        const res = await fetch(`/api/users?id=${encodeURIComponent(u.id)}`, { method: 'DELETE' });
+        if (res.ok) {
+          await onRefreshState();
+          await loadReport();
+          onToast(`Đã thu hồi tài khoản ${u.email}`);
+        }
+      },
+    });
   }
 
   async function handleSaveDomain(e: React.FormEvent) {
@@ -132,26 +243,24 @@ export function AnalyticsAndAgencyTab({
     selectedVenueFilter !== 'all' ? `&venueId=${encodeURIComponent(selectedVenueFilter)}` : ''
   }`;
 
+  const qrMap = new Map((report?.qrScansByScreen ?? []).map((q) => [q.screenId, q.scans]));
+
   return (
     <section className="space-y-6">
-      {/* ================= 1. PROOF OF PLAY ANALYTICS ================= */}
-      <div className="rounded-2xl border border-white/10 bg-[#11151C] p-5 space-y-5">
+      {/* ================= 1. PROOF OF PLAY + QR ROI ANALYTICS ================= */}
+      <div className="space-y-5 rounded-2xl border border-white/10 bg-[#11151C] p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#D4A853]/15 text-[#E8C77B] ring-1 ring-[#D4A853]/35">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#D4A853]/15 text-[#E8C77B] ring-1 ring-[#D4A853]/35">
               <BarChart3 className="h-4 w-4" />
             </div>
             <div>
-              <h2 className="text-base font-bold text-white">
-                Báo Cáo Lượt Phát Thực Tế (Proof of Play)
-              </h2>
-              <p className="text-xs text-zinc-400">
-                Tổng hợp từ tín hiệu heartbeat thực tế của TV mỗi 60 giây · Dùng để đối soát hợp đồng hàng tháng.
-              </p>
+              <h2 className="text-base font-bold text-white">{copy.title}</h2>
+              <p className="text-xs text-zinc-400">{copy.subtitle}</p>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 print:hidden">
             {[7, 30, 90].map((d) => (
               <button
                 key={d}
@@ -163,48 +272,66 @@ export function AnalyticsAndAgencyTab({
                     : 'border-white/10 bg-[#090B0F] text-zinc-400 hover:text-white'
                 }`}
               >
-                {d} ngày
+                {d} {copy.daysUnit}
               </button>
             ))}
             <button
               type="button"
               onClick={() => void loadReport()}
               className="rounded-lg border border-white/12 bg-[#090B0F] p-1.5 text-zinc-400 hover:text-white"
-              title="Làm mới báo cáo"
+              title="Refresh"
             >
               <RefreshCw className={`h-4 w-4 ${loadingReport ? 'animate-spin' : ''}`} />
+            </button>
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-[#090B0F] px-3 py-1.5 text-xs font-semibold text-zinc-200 hover:border-[#D4A853]/50 hover:text-[#F5DFAC]"
+            >
+              <Printer className="h-3.5 w-3.5" />
+              {copy.printPdf}
             </button>
             <a
               href={csvUrl}
               className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#D4A853] to-[#B98B35] px-3.5 py-1.5 text-xs font-bold text-black hover:brightness-110"
             >
               <Download className="h-3.5 w-3.5" />
-              Xuất Báo Cáo CSV
+              {copy.exportCsv}
             </a>
           </div>
         </div>
 
-        {/* Summary KPI Row */}
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        {/* 4-Card Summary KPI Row (including Live QR ROI Scans!) */}
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <div className="rounded-xl border border-white/8 bg-[#090B0F] p-4">
-            <p className="text-[11px] uppercase tracking-wider text-zinc-400">Tổng Giờ TV Online</p>
-            <p className="mt-1 text-2xl font-bold text-white">
+            <p className="text-[11px] uppercase tracking-wider text-zinc-400">{copy.kpiOnline}</p>
+            <p className="mt-1 font-mono text-2xl font-bold text-white">
               {report?.totalOnlineHours ?? 0}{' '}
-              <span className="text-xs font-normal text-zinc-400">giờ</span>
+              <span className="font-sans text-xs font-normal text-zinc-400">{copy.hours}</span>
             </p>
           </div>
           <div className="rounded-xl border border-white/8 bg-[#090B0F] p-4">
-            <p className="text-[11px] uppercase tracking-wider text-zinc-400">Giờ Phát Quảng Cáo</p>
-            <p className="mt-1 text-2xl font-bold text-emerald-300">
+            <p className="text-[11px] uppercase tracking-wider text-zinc-400">{copy.kpiPlayback}</p>
+            <p className="mt-1 font-mono text-2xl font-bold text-emerald-300">
               {report?.totalPlaybackHours ?? 0}{' '}
-              <span className="text-xs font-normal text-zinc-400">giờ thực chiếu</span>
+              <span className="font-sans text-xs font-normal text-zinc-400">{copy.hours}</span>
             </p>
           </div>
           <div className="rounded-xl border border-white/8 bg-[#090B0F] p-4">
-            <p className="text-[11px] uppercase tracking-wider text-zinc-400">Giờ Ngủ Đen Bảo Vệ TV</p>
-            <p className="mt-1 text-2xl font-bold text-indigo-300">
+            <p className="text-[11px] uppercase tracking-wider text-zinc-400">{copy.kpiSleep}</p>
+            <p className="mt-1 font-mono text-2xl font-bold text-indigo-300">
               {report?.totalBlackoutHours ?? 0}{' '}
-              <span className="text-xs font-normal text-zinc-400">giờ tiết kiệm</span>
+              <span className="font-sans text-xs font-normal text-zinc-400">{copy.hours}</span>
+            </p>
+          </div>
+          <div className="rounded-xl border border-[#D4A853]/30 bg-gradient-to-br from-[#D4A853]/12 to-[#090B0F] p-4">
+            <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#F5DFAC]">
+              <QrCode className="h-3.5 w-3.5 text-[#D4A853]" />
+              {copy.kpiQr}
+            </p>
+            <p className="mt-1 font-mono text-2xl font-extrabold text-[#F5DFAC]">
+              {report?.totalQrScans ?? 0}{' '}
+              <span className="font-sans text-xs font-normal text-zinc-300">{copy.scans}</span>
             </p>
           </div>
         </div>
@@ -213,36 +340,42 @@ export function AnalyticsAndAgencyTab({
         <div className="grid gap-4 lg:grid-cols-2">
           <div className="rounded-xl border border-white/8 bg-[#090B0F] p-4">
             <h3 className="mb-3 text-xs font-bold uppercase tracking-wider text-zinc-400">
-              Thời Lượng Theo Màn Hình TV
+              {copy.perScreen}
             </h3>
             {!report || report.screens.length === 0 ? (
               <p className="text-xs text-zinc-500">Chưa có dữ liệu màn hình trong giai đoạn này.</p>
             ) : (
               <div className="space-y-2">
-                {report.screens.map((s) => (
-                  <div
-                    key={s.screenId}
-                    className="flex items-center justify-between gap-2 rounded-lg border border-white/8 bg-[#11151C] px-3 py-2 text-xs"
-                  >
-                    <div className="min-w-0">
-                      <p className="truncate font-semibold text-white">{s.screenName}</p>
-                      <p className="text-[10px] text-zinc-400">{s.venueName}</p>
+                {report.screens.map((s) => {
+                  const scans = qrMap.get(s.screenId) ?? 0;
+                  return (
+                    <div
+                      key={s.screenId}
+                      className="flex items-center justify-between gap-2 rounded-lg border border-white/8 bg-[#11151C] px-3 py-2 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate font-semibold text-white">{s.screenName}</p>
+                        <p className="text-[10px] text-zinc-400">{s.venueName}</p>
+                      </div>
+                      <div className="shrink-0 text-right font-mono">
+                        <p className="font-bold text-emerald-300">
+                          {s.estimatedPlaybackHours}h ·{' '}
+                          <span className="text-[#F5DFAC]">{scans} QR</span>
+                        </p>
+                        <p className="text-[10px] text-zinc-500">
+                          {s.totalHeartbeats} ping · {s.estimatedOnlineHours}h online
+                        </p>
+                      </div>
                     </div>
-                    <div className="shrink-0 text-right font-mono">
-                      <p className="font-bold text-emerald-300">{s.estimatedPlaybackHours}h chiếu</p>
-                      <p className="text-[10px] text-zinc-500">
-                        {s.totalHeartbeats} nhịp · {s.estimatedOnlineHours}h online
-                      </p>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
 
           <div className="rounded-xl border border-white/8 bg-[#090B0F] p-4">
             <h3 className="mb-3 text-xs font-bold uppercase tracking-wider text-zinc-400">
-              Phân Bổ Thời Lượng Theo Video / Clip
+              {copy.perClip}
             </h3>
             {!report || report.clips.length === 0 ? (
               <p className="text-xs text-zinc-500">
@@ -255,7 +388,7 @@ export function AnalyticsAndAgencyTab({
                     <div className="flex items-center justify-between text-xs">
                       <span className="truncate font-medium text-zinc-200">{c.title}</span>
                       <span className="ml-2 shrink-0 font-mono text-[11px] text-[#E8C77B]">
-                        {c.activeMinutes} phút ({c.sharePct}%)
+                        {c.activeMinutes}m ({c.sharePct}%)
                       </span>
                     </div>
                     <div className="h-1.5 overflow-hidden rounded-full bg-white/8">
@@ -272,164 +405,269 @@ export function AnalyticsAndAgencyTab({
         </div>
       </div>
 
-      {/* ================= 2. ADMIN ONLY: CLIENT PORTAL RBAC & CUSTOM DOMAIN ================= */}
+      {/* ================= 2. ACTIVITY AUDIT LOG (ALL ROLES, SCOPED BY TENANT) ================= */}
+      <div className="space-y-4 rounded-2xl border border-white/10 bg-[#11151C] p-5 print:hidden">
+        <div className="flex items-center gap-2.5">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-500/15 text-indigo-300 ring-1 ring-indigo-400/30">
+            <Activity className="h-4 w-4" />
+          </div>
+          <div>
+            <h3 className="text-sm font-bold text-white">{copy.auditTitle}</h3>
+            <p className="text-xs text-zinc-400">{copy.auditSub}</p>
+          </div>
+        </div>
+
+        {auditLogs.length === 0 ? (
+          <p className="rounded-xl border border-dashed border-white/10 py-6 text-center text-xs text-zinc-500">
+            {copy.auditEmpty}
+          </p>
+        ) : (
+          <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
+            {auditLogs.map((log) => (
+              <div
+                key={log.id}
+                className="flex flex-col justify-between gap-1 rounded-xl border border-white/8 bg-[#090B0F] px-3.5 py-2.5 text-xs sm:flex-row sm:items-center"
+              >
+                <div className="min-w-0">
+                  <p className="font-semibold text-zinc-100">{log.summary}</p>
+                  <p className="mt-0.5 text-[11px] text-zinc-400">
+                    <span className="font-mono text-[#E8C77B]">{log.actorEmail}</span> ·{' '}
+                    <span className="uppercase">{log.action}</span>
+                  </p>
+                </div>
+                <span className="shrink-0 font-mono text-[10px] text-zinc-500">
+                  {new Date(log.createdAt).toLocaleString()}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* ================= 3. ADMIN ONLY: DEMO LEADS, CLIENT PORTAL & CUSTOM DOMAIN ================= */}
       {isAdmin && (
-        <div className="grid gap-6 lg:grid-cols-12">
-          {/* Client Portal Users */}
-          <div className="rounded-2xl border border-white/10 bg-[#11151C] p-5 space-y-4 lg:col-span-7">
-            <div className="flex items-center gap-2.5">
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/30">
-                <Users className="h-4 w-4" />
+        <div className="space-y-6 print:hidden">
+          {/* Commercial Demo Leads from Landing Page */}
+          <div className="space-y-4 rounded-2xl border border-[#D4A853]/25 bg-[#11151C] p-5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#D4A853]/15 text-[#E8C77B] ring-1 ring-[#D4A853]/35">
+                  <Inbox className="h-4 w-4" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-white">{copy.leadsTitle}</h3>
+                  <p className="text-xs text-zinc-400">{copy.leadsSub}</p>
+                </div>
               </div>
-              <div>
-                <h3 className="text-sm font-bold text-white">
-                  Cổng Đăng Nhập Chủ Quán (Client Portal RBAC)
-                </h3>
-                <p className="text-xs text-zinc-400">
-                  Mỗi chủ quán đăng nhập ở tab &ldquo;Cổng Chủ Quán&rdquo; chỉ thấy &amp; sửa được đúng TV của quán mình.
-                </p>
-              </div>
+              <span className="rounded-full bg-[#D4A853]/15 px-2.5 py-1 font-mono text-xs font-bold text-[#F5DFAC]">
+                {leads.length}
+              </span>
             </div>
 
-            <form
-              onSubmit={handleCreateUser}
-              className="grid gap-2.5 rounded-xl border border-white/8 bg-[#090B0F] p-3.5 sm:grid-cols-2"
-            >
-              <input
-                type="text"
-                value={userName}
-                onChange={(e) => setUserName(e.target.value)}
-                placeholder="Tên chủ quán (VD: Chị Dung)"
-                required
-                className="rounded-lg border border-white/12 bg-[#11151C] px-3 py-2 text-xs text-white placeholder-zinc-500 outline-none focus:border-[#D4A853]"
-              />
-              <input
-                type="email"
-                value={userEmail}
-                onChange={(e) => setUserEmail(e.target.value)}
-                placeholder="Email đăng nhập (owner@quan.ca)"
-                required
-                className="rounded-lg border border-white/12 bg-[#11151C] px-3 py-2 text-xs text-white placeholder-zinc-500 outline-none focus:border-[#D4A853]"
-              />
-              <input
-                type="password"
-                value={userPassword}
-                onChange={(e) => setUserPassword(e.target.value)}
-                placeholder="Mật khẩu (ít nhất 6 ký tự)"
-                minLength={6}
-                required
-                className="rounded-lg border border-white/12 bg-[#11151C] px-3 py-2 text-xs text-white placeholder-zinc-500 outline-none focus:border-[#D4A853]"
-              />
-              <select
-                value={userVenueId}
-                onChange={(e) => setUserVenueId(e.target.value)}
-                required
-                className="rounded-lg border border-white/12 bg-[#11151C] px-3 py-2 text-xs text-white outline-none focus:border-[#D4A853]"
-              >
-                {venues.map((v) => (
-                  <option key={v.id} value={v.id}>
-                    Gắn quán: {v.name}
-                  </option>
-                ))}
-              </select>
-              <button
-                type="submit"
-                disabled={creatingUser}
-                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#D4A853]/20 py-2 text-xs font-bold text-[#F5DFAC] ring-1 ring-[#D4A853]/40 hover:bg-[#D4A853]/30 disabled:opacity-50 sm:col-span-2"
-              >
-                <UserPlus className="h-3.5 w-3.5" />
-                {creatingUser ? 'Đang tạo tài khoản...' : 'Cấp Tài Khoản Chủ Quán Mới'}
-              </button>
-            </form>
-
-            {studioUsers.length === 0 ? (
+            {leads.length === 0 ? (
               <p className="rounded-xl border border-dashed border-white/10 py-6 text-center text-xs text-zinc-500">
-                Chưa cấp tài khoản chủ quán nào — hiện chỉ có TYM Admin toàn quyền.
+                {copy.leadsEmpty}
               </p>
             ) : (
-              <div className="space-y-2">
-                {studioUsers.map((u) => {
-                  const v = venues.find((x) => x.id === u.venueId);
-                  return (
-                    <div
-                      key={u.id}
-                      className="flex items-center justify-between gap-2 rounded-xl border border-white/8 bg-[#090B0F] px-3.5 py-2.5 text-xs"
-                    >
-                      <div className="min-w-0">
-                        <p className="font-semibold text-white">
-                          {u.displayName}{' '}
-                          <span className="font-normal text-zinc-400">({u.email})</span>
-                        </p>
-                        <p className="mt-0.5 flex items-center gap-1.5 text-[10px] text-emerald-300">
-                          <ShieldCheck className="h-3 w-3" />
-                          {u.role === 'admin' ? 'TYM Admin' : `Chủ quán · ${v?.name ?? 'Chưa gắn quán'}`}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => void handleDeleteUser(u)}
-                        title="Thu hồi tài khoản"
-                        className="rounded-lg border border-white/10 p-1.5 text-zinc-500 hover:border-red-500/40 hover:text-red-400"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
+              <div className="grid gap-2.5 sm:grid-cols-2">
+                {leads.map((lead) => (
+                  <div
+                    key={lead.id}
+                    className="rounded-xl border border-white/8 bg-[#090B0F] p-3.5 text-xs"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="font-bold text-white">{lead.businessName}</p>
+                      <span className="rounded-md bg-[#D4A853]/20 px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-[#F5DFAC]">
+                        {lead.planInterest} · {lead.screenCount} TV
+                      </span>
                     </div>
-                  );
-                })}
+                    <p className="mt-1 text-zinc-300">
+                      {lead.contactName} · <strong className="text-emerald-300">{lead.phoneOrEmail}</strong>
+                    </p>
+                    {lead.notes && <p className="mt-1 text-[11px] text-zinc-400">{lead.notes}</p>}
+                    <p className="mt-1.5 font-mono text-[10px] text-zinc-500">
+                      {new Date(lead.createdAt).toLocaleString()}
+                    </p>
+                  </div>
+                ))}
               </div>
             )}
           </div>
 
-          {/* White-Label Custom Domain Setup */}
-          <form
-            onSubmit={handleSaveDomain}
-            className="rounded-2xl border border-white/10 bg-[#11151C] p-5 space-y-4 lg:col-span-5 h-fit"
-          >
-            <div className="flex items-center gap-2.5">
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-500/15 text-sky-300 ring-1 ring-sky-400/30">
-                <Globe className="h-4 w-4" />
+          <div className="grid gap-6 lg:grid-cols-12">
+            {/* Client Portal Users */}
+            <div className="space-y-4 rounded-2xl border border-white/10 bg-[#11151C] p-5 lg:col-span-7">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/30">
+                  <Users className="h-4 w-4" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-white">
+                    Cổng Đăng Nhập Chủ Quán (Client Portal RBAC)
+                  </h3>
+                  <p className="text-xs text-zinc-400">
+                    Mỗi chủ quán đăng nhập ở tab &ldquo;Cổng Chủ Quán&rdquo; chỉ thấy &amp; sửa đúng TV của quán mình và có thể tự đổi mật khẩu.
+                  </p>
+                </div>
               </div>
-              <div>
-                <h3 className="text-sm font-bold text-white">Tên Miền Riêng (White-Label)</h3>
-                <p className="text-xs text-zinc-400">
-                  Dùng tên miền riêng của TYM Production thay cho <code>.vercel.app</code>.
+
+              <form
+                onSubmit={handleCreateUser}
+                className="grid gap-2.5 rounded-xl border border-white/8 bg-[#090B0F] p-3.5 sm:grid-cols-2"
+              >
+                <input
+                  type="text"
+                  value={userName}
+                  onChange={(e) => setUserName(e.target.value)}
+                  placeholder="Tên chủ quán (VD: Chị Dung)"
+                  required
+                  className="rounded-lg border border-white/12 bg-[#11151C] px-3 py-2 text-xs text-white placeholder-zinc-500 outline-none focus:border-[#D4A853]"
+                />
+                <input
+                  type="email"
+                  value={userEmail}
+                  onChange={(e) => setUserEmail(e.target.value)}
+                  placeholder="Email đăng nhập (owner@quan.ca)"
+                  required
+                  className="rounded-lg border border-white/12 bg-[#11151C] px-3 py-2 text-xs text-white placeholder-zinc-500 outline-none focus:border-[#D4A853]"
+                />
+                <input
+                  type="password"
+                  value={userPassword}
+                  onChange={(e) => setUserPassword(e.target.value)}
+                  placeholder="Mật khẩu (ít nhất 8 ký tự)"
+                  minLength={8}
+                  required
+                  className="rounded-lg border border-white/12 bg-[#11151C] px-3 py-2 text-xs text-white placeholder-zinc-500 outline-none focus:border-[#D4A853]"
+                />
+                <select
+                  value={userVenueId}
+                  onChange={(e) => setUserVenueId(e.target.value)}
+                  required
+                  className="rounded-lg border border-white/12 bg-[#11151C] px-3 py-2 text-xs text-white outline-none focus:border-[#D4A853]"
+                >
+                  {venues.map((v) => (
+                    <option key={v.id} value={v.id}>
+                      Gắn quán: {v.name}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="submit"
+                  disabled={creatingUser}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#D4A853]/20 py-2 text-xs font-bold text-[#F5DFAC] ring-1 ring-[#D4A853]/40 hover:bg-[#D4A853]/30 disabled:opacity-50 sm:col-span-2"
+                >
+                  <UserPlus className="h-3.5 w-3.5" />
+                  {creatingUser ? 'Đang tạo tài khoản...' : 'Cấp Tài Khoản Chủ Quán Mới'}
+                </button>
+              </form>
+
+              {studioUsers.length === 0 ? (
+                <p className="rounded-xl border border-dashed border-white/10 py-6 text-center text-xs text-zinc-500">
+                  Chưa cấp tài khoản chủ quán nào — hiện chỉ có TYM Admin toàn quyền.
                 </p>
-              </div>
+              ) : (
+                <div className="space-y-2">
+                  {studioUsers.map((u) => {
+                    const v = venues.find((x) => x.id === u.venueId);
+                    return (
+                      <div
+                        key={u.id}
+                        className="flex items-center justify-between gap-2 rounded-xl border border-white/8 bg-[#090B0F] px-3.5 py-2.5 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <p className="font-semibold text-white">
+                            {u.displayName}{' '}
+                            <span className="font-normal text-zinc-400">({u.email})</span>
+                          </p>
+                          <p className="mt-0.5 flex items-center gap-1.5 text-[10px] text-emerald-300">
+                            <ShieldCheck className="h-3 w-3" />
+                            {u.role === 'admin' ? 'TYM Admin' : `Chủ quán · ${v?.name ?? 'Chưa gắn quán'}`}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => requestDeleteUser(u)}
+                          title="Thu hồi tài khoản"
+                          className="rounded-lg border border-white/10 p-1.5 text-zinc-500 hover:border-red-500/40 hover:text-red-400"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
 
-            <input
-              type="text"
-              value={customDomain}
-              onChange={(e) => setCustomDomain(e.target.value)}
-              placeholder="screen.tymproduction.ca"
-              className="w-full rounded-xl border border-white/12 bg-[#090B0F] px-3.5 py-2.5 text-xs text-white placeholder-zinc-500 outline-none focus:border-[#D4A853]"
-            />
-
-            <ol className="space-y-1.5 rounded-xl border border-white/8 bg-[#090B0F] p-3 text-[11px] text-zinc-300">
-              <li>
-                <strong className="text-[#E8C77B]">1.</strong> Vào Vercel Project →{' '}
-                <strong>Settings → Domains</strong> → thêm{' '}
-                <code>{customDomain.trim() || 'screen.tymproduction.ca'}</code>.
-              </li>
-              <li>
-                <strong className="text-[#E8C77B]">2.</strong> Tại DNS nhà cung cấp tên miền, trỏ bản ghi{' '}
-                <code>CNAME</code> sang <code>cname.vercel-dns.com</code>.
-              </li>
-              <li>
-                <strong className="text-[#E8C77B]">3.</strong> Sau khi HTTPS kích hoạt (~2 phút), link tải app sẽ gọn thành{' '}
-                <code>{customDomain.trim() || 'screen.tymproduction.ca'}/apk</code>.
-              </li>
-            </ol>
-
-            <button
-              type="submit"
-              disabled={savingDomain}
-              className="w-full rounded-xl bg-[#D4A853] py-2.5 text-xs font-bold text-black hover:bg-[#E8C77B] disabled:opacity-50"
+            {/* White-Label Custom Domain Setup */}
+            <form
+              onSubmit={handleSaveDomain}
+              className="h-fit space-y-4 rounded-2xl border border-white/10 bg-[#11151C] p-5 lg:col-span-5"
             >
-              {savingDomain ? 'Đang lưu...' : 'Lưu Tên Miền White-Label'}
-            </button>
-          </form>
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-500/15 text-sky-300 ring-1 ring-sky-400/30">
+                  <Globe className="h-4 w-4" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-white">Tên Miền Riêng (White-Label)</h3>
+                  <p className="text-xs text-zinc-400">
+                    Dùng tên miền riêng của TYM Production thay cho <code>.vercel.app</code>.
+                  </p>
+                </div>
+              </div>
+
+              <input
+                type="text"
+                value={customDomain}
+                onChange={(e) => setCustomDomain(e.target.value)}
+                placeholder="screen.tymproduction.ca"
+                className="w-full rounded-xl border border-white/12 bg-[#090B0F] px-3.5 py-2.5 text-xs text-white placeholder-zinc-500 outline-none focus:border-[#D4A853]"
+              />
+
+              <ol className="space-y-1.5 rounded-xl border border-white/8 bg-[#090B0F] p-3 text-[11px] text-zinc-300">
+                <li>
+                  <strong className="text-[#E8C77B]">1.</strong> Vào Vercel Project →{' '}
+                  <strong>Settings → Domains</strong> → thêm{' '}
+                  <code>{customDomain.trim() || 'screen.tymproduction.ca'}</code>.
+                </li>
+                <li>
+                  <strong className="text-[#E8C77B]">2.</strong> Tại DNS nhà cung cấp tên miền, trỏ bản ghi{' '}
+                  <code>CNAME</code> sang <code>cname.vercel-dns.com</code>.
+                </li>
+                <li>
+                  <strong className="text-[#E8C77B]">3.</strong> Sau khi HTTPS kích hoạt (~2 phút), trang bán hàng nằm ở{' '}
+                  <code>{customDomain.trim() || 'screen.tymproduction.ca'}</code> và app ở <code>/studio</code>.
+                </li>
+              </ol>
+
+              <button
+                type="submit"
+                disabled={savingDomain}
+                className="w-full rounded-xl bg-[#D4A853] py-2.5 text-xs font-bold text-black hover:bg-[#E8C77B] disabled:opacity-50"
+              >
+                {savingDomain ? 'Đang lưu...' : 'Lưu Tên Miền White-Label'}
+              </button>
+            </form>
+          </div>
         </div>
+      )}
+
+      {confirmDialog && (
+        <ConfirmModal
+          dialog={confirmDialog}
+          busy={confirmBusy}
+          onCancel={() => setConfirmDialog(null)}
+          onConfirm={async () => {
+            setConfirmBusy(true);
+            try {
+              await confirmDialog.onConfirm();
+              setConfirmDialog(null);
+            } finally {
+              setConfirmBusy(false);
+            }
+          }}
+        />
       )}
     </section>
   );

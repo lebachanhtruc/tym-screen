@@ -12,6 +12,64 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import type { MediaAsset, Playlist, Screen, Venue } from '@/lib/types';
+import type { StudioLocale } from '@/lib/i18n';
+
+const QP_COPY = {
+  vi: {
+    title: 'Đưa Video / Ảnh Mới Lên TV',
+    subtitle: 'Chỉ cần chọn file & bấm nút — hệ thống tự xếp vào danh sách và đẩy thẳng xuống TV.',
+    pickScreen: '1. Chọn màn hình TV muốn phát',
+    uploadTab: 'Tải từ máy / điện thoại',
+    libraryTab: 'Chọn có sẵn',
+    dropTitle: 'Bấm để chọn Video MP4 hoặc Ảnh Poster',
+    dropSub: 'Khuyên dùng video dưới 100 MB để TV tải xuống nhanh',
+    changeFile: 'Bấm để đổi file khác',
+    modeLabel: 'Cách phát trên',
+    appendTitle: 'Phát nối tiếp cùng menu cũ',
+    appendDesc: 'Giữ nguyên các video đang có và thêm video mới vào vòng lặp.',
+    replaceTitle: 'Chỉ phát riêng video/ảnh này',
+    replaceDesc: 'Thay thế danh sách hiện tại để chiếu lặp duy nhất nội dung vừa chọn.',
+    cancel: 'Hủy',
+    pushNow: 'Đưa Lên TV Ngay',
+    pushing: 'Đang đẩy lên TV...',
+  },
+  fr: {
+    title: 'Publier une vidéo ou affiche sur la TV',
+    subtitle: 'Choisissez votre fichier et cliquez — le système l’ajoute et l’envoie automatiquement à la TV.',
+    pickScreen: '1. Choisir l’écran TV cible',
+    uploadTab: 'Téléverser un fichier',
+    libraryTab: 'Bibliothèque',
+    dropTitle: 'Appuyez pour choisir une vidéo MP4 ou affiche',
+    dropSub: 'Recommandé : vidéo sous 100 Mo pour une synchro rapide',
+    changeFile: 'Appuyez pour changer de fichier',
+    modeLabel: 'Mode de diffusion sur',
+    appendTitle: 'Ajouter à la suite du menu actuel',
+    appendDesc: 'Conserve vos vidéos actuelles et ajoute celle-ci dans la boucle.',
+    replaceTitle: 'Diffuser uniquement ce fichier',
+    replaceDesc: 'Remplace la playlist actuelle par ce seul contenu en boucle.',
+    cancel: 'Annuler',
+    pushNow: 'Publier sur la TV',
+    pushing: 'Envoi vers la TV...',
+  },
+  en: {
+    title: 'Push New Video / Poster to TV',
+    subtitle: 'Just pick a file & click — we automatically organize the playlist and sync your TV.',
+    pickScreen: '1. Select target TV screen',
+    uploadTab: 'Upload from device',
+    libraryTab: 'Pick from library',
+    dropTitle: 'Tap to choose an MP4 Video or Poster Image',
+    dropSub: 'Recommended: videos under 100 MB for fast offline caching',
+    changeFile: 'Tap to pick another file',
+    modeLabel: 'Playback mode on',
+    appendTitle: 'Add to current menu loop',
+    appendDesc: 'Keep existing clips and append this new item into rotation.',
+    replaceTitle: 'Play only this video/poster',
+    replaceDesc: 'Replace the current playlist to loop only this item.',
+    cancel: 'Cancel',
+    pushNow: 'Push to TV Now',
+    pushing: 'Pushing to TV...',
+  },
+} as const;
 
 async function computeSha256Hex(file: File): Promise<string> {
   const buf = await file.arrayBuffer();
@@ -91,6 +149,7 @@ interface Props {
   mediaAssets: MediaAsset[];
   playlists: Playlist[];
   initialScreenId?: string;
+  locale?: StudioLocale;
   onClose: () => void;
   onPublished: (message: string) => Promise<void>;
 }
@@ -105,9 +164,11 @@ export function QuickPublishModal({
   mediaAssets,
   playlists,
   initialScreenId,
+  locale = 'vi',
   onClose,
   onPublished,
 }: Props) {
+  const copy = QP_COPY[locale];
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [targetScreenId, setTargetScreenId] = useState(initialScreenId || screens[0]?.id || '');
   const [sourceMode, setSourceMode] = useState<'upload' | 'library'>('upload');
@@ -295,10 +356,8 @@ export function QuickPublishModal({
               <Sparkles className="h-5 w-5" />
             </div>
             <div>
-              <h2 className="text-base font-extrabold text-white">Đưa Video / Ảnh Mới Lên TV</h2>
-              <p className="text-xs text-zinc-400">
-                Chỉ cần chọn file &amp; bấm nút — hệ thống tự xếp vào danh sách và đẩy thẳng xuống TV.
-              </p>
+              <h2 className="text-base font-extrabold text-white">{copy.title}</h2>
+              <p className="text-xs text-zinc-400">{copy.subtitle}</p>
             </div>
           </div>
           <button
@@ -317,7 +376,7 @@ export function QuickPublishModal({
           <div className="space-y-1.5">
             <label className="flex items-center gap-1.5 text-xs font-bold text-zinc-200">
               <Tv className="h-3.5 w-3.5 text-[#D4A853]" />
-              1. Chọn màn hình TV muốn phát
+              {copy.pickScreen}
             </label>
             <select
               value={targetScreenId}
@@ -346,7 +405,7 @@ export function QuickPublishModal({
               }`}
             >
               <UploadCloud className="h-4 w-4" />
-              Tải từ máy / điện thoại
+              {copy.uploadTab}
             </button>
             <button
               type="button"
@@ -358,7 +417,7 @@ export function QuickPublishModal({
               }`}
             >
               <Film className="h-4 w-4" />
-              Chọn có sẵn ({mediaAssets.length})
+              {copy.libraryTab} ({mediaAssets.length})
             </button>
           </div>
 
@@ -386,16 +445,14 @@ export function QuickPublishModal({
                   <CheckCircle2 className="mb-2 h-8 w-8 text-emerald-400" />
                   <p className="text-sm font-bold text-white">{selectedFile.name}</p>
                   <p className="mt-1 text-xs text-zinc-400">
-                    {(selectedFile.size / (1024 * 1024)).toFixed(1)} MB · Bấm để đổi file khác
+                    {(selectedFile.size / (1024 * 1024)).toFixed(1)} MB · {copy.changeFile}
                   </p>
                 </>
               ) : (
                 <>
                   <UploadCloud className="mb-2 h-8 w-8 text-[#D4A853]" />
-                  <p className="text-sm font-bold text-white">Bấm để chọn Video MP4 hoặc Ảnh Poster</p>
-                  <p className="mt-1 text-xs text-zinc-400">
-                    Khuyên dùng video dưới 100 MB để TV tải xuống nhanh
-                  </p>
+                  <p className="text-sm font-bold text-white">{copy.dropTitle}</p>
+                  <p className="mt-1 text-xs text-zinc-400">{copy.dropSub}</p>
                 </>
               )}
             </div>
@@ -439,7 +496,9 @@ export function QuickPublishModal({
 
         {/* Step 3: Append vs Replace */}
         <div className="space-y-2">
-          <p className="text-xs font-bold text-zinc-200">Cách phát trên {targetScreen?.name ?? 'TV'}:</p>
+          <p className="text-xs font-bold text-zinc-200">
+            {copy.modeLabel} {targetScreen?.name ?? 'TV'}:
+          </p>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <button
               type="button"
@@ -450,10 +509,8 @@ export function QuickPublishModal({
                   : 'border-white/10 bg-[#090B0F] text-zinc-300 hover:border-white/20'
               }`}
             >
-              <p className="font-bold text-[#F5DFAC]">Phát nối tiếp cùng menu cũ</p>
-              <p className="mt-0.5 text-[11px] text-zinc-400">
-                Giữ nguyên các video đang có và thêm video mới vào vòng lặp.
-              </p>
+              <p className="font-bold text-[#F5DFAC]">{copy.appendTitle}</p>
+              <p className="mt-0.5 text-[11px] text-zinc-400">{copy.appendDesc}</p>
             </button>
             <button
               type="button"
@@ -464,10 +521,8 @@ export function QuickPublishModal({
                   : 'border-white/10 bg-[#090B0F] text-zinc-300 hover:border-white/20'
               }`}
             >
-              <p className="font-bold text-[#F5DFAC]">Chỉ phát riêng video/ảnh này</p>
-              <p className="mt-0.5 text-[11px] text-zinc-400">
-                Thay thế danh sách hiện tại để chiếu lặp duy nhất nội dung vừa chọn.
-              </p>
+              <p className="font-bold text-[#F5DFAC]">{copy.replaceTitle}</p>
+              <p className="mt-0.5 text-[11px] text-zinc-400">{copy.replaceDesc}</p>
             </button>
           </div>
         </div>
@@ -478,7 +533,7 @@ export function QuickPublishModal({
             <div className="flex items-center justify-between text-xs text-zinc-200">
               <span className="inline-flex items-center gap-1.5 truncate">
                 <Loader2 className="h-3.5 w-3.5 animate-spin text-[#D4A853]" />
-                {stepMsg || 'Đang xử lý...'}
+                {stepMsg || '...'}
               </span>
               {progressPct > 0 && <span className="font-mono font-bold text-[#F5DFAC]">{progressPct}%</span>}
             </div>
@@ -508,7 +563,7 @@ export function QuickPublishModal({
             onClick={onClose}
             className="min-h-[44px] rounded-xl border border-white/12 px-4 py-2 text-xs font-semibold text-zinc-300 hover:bg-white/5"
           >
-            Hủy
+            {copy.cancel}
           </button>
           <button
             type="button"
@@ -517,7 +572,7 @@ export function QuickPublishModal({
             className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-gradient-to-r from-[#D4A853] to-[#B98B35] px-5 py-2 text-xs font-bold text-black shadow-lg shadow-[#D4A853]/20 hover:brightness-110 disabled:opacity-50"
           >
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Tv className="h-4 w-4" />}
-            {busy ? 'Đang đẩy lên TV...' : 'Đưa Lên TV Ngay'}
+            {busy ? copy.pushing : copy.pushNow}
           </button>
         </div>
       </div>

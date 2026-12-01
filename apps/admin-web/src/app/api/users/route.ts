@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getStudioSession } from '@/lib/auth';
-import { createStudioUser, deleteStudioUser, listStudioUsers } from '@/lib/store';
+import { createStudioUser, deleteStudioUser, listStudioUsers, recordAuditLog } from '@/lib/store';
 import type { StudioUserRole } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
@@ -34,6 +34,15 @@ export async function POST(req: Request) {
       password: body.password ?? '',
       role,
       venueId: body.venueId ?? null,
+    });
+    await recordAuditLog({
+      session,
+      venueId: user.venueId,
+      action: 'user.create',
+      targetType: 'user',
+      targetId: user.id,
+      targetName: user.email,
+      summary: `Cấp tài khoản ${role} cho ${user.displayName} (${user.email})`,
     });
     return NextResponse.json({ user }, { status: 201 });
   } catch (err) {
