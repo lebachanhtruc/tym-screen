@@ -149,6 +149,7 @@ interface Props {
   mediaAssets: MediaAsset[];
   playlists: Playlist[];
   initialScreenId?: string;
+  initialMediaId?: string;
   locale?: StudioLocale;
   onClose: () => void;
   onPublished: (message: string) => Promise<void>;
@@ -164,6 +165,7 @@ export function QuickPublishModal({
   mediaAssets,
   playlists,
   initialScreenId,
+  initialMediaId,
   locale = 'vi',
   onClose,
   onPublished,
@@ -171,9 +173,13 @@ export function QuickPublishModal({
   const copy = QP_COPY[locale];
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [targetScreenId, setTargetScreenId] = useState(initialScreenId || screens[0]?.id || '');
-  const [sourceMode, setSourceMode] = useState<'upload' | 'library'>('upload');
+  const [sourceMode, setSourceMode] = useState<'upload' | 'library'>(
+    initialMediaId ? 'library' : 'upload'
+  );
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [selectedMediaId, setSelectedMediaId] = useState<string>(mediaAssets[0]?.id || '');
+  const [selectedMediaId, setSelectedMediaId] = useState<string>(
+    initialMediaId || mediaAssets[0]?.id || ''
+  );
   const [publishMode, setPublishMode] = useState<'append' | 'replace'>('append');
   const [busy, setBusy] = useState(false);
   const [progressPct, setProgressPct] = useState(0);
@@ -474,14 +480,14 @@ export function QuickPublishModal({
                     <div className="relative h-24 w-full bg-black">
                       {m.mediaType === 'video' ? (
                         <video
-                          src={m.publicUrl}
+                          src={`${m.publicUrl}#t=2.5`}
                           muted
                           preload="metadata"
-                          className="h-full w-full object-cover"
+                          className="h-full w-full object-contain bg-black"
                         />
                       ) : (
                         // eslint-disable-next-line @next/next/no-img-element
-                        <img src={m.publicUrl} alt={m.title} className="h-full w-full object-cover" />
+                        <img src={m.publicUrl} alt={m.title} className="h-full w-full object-contain bg-black" />
                       )}
                     </div>
                     <p className="truncate px-2 py-1.5 text-[11px] font-semibold text-white">

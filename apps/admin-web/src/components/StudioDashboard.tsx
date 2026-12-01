@@ -168,6 +168,7 @@ export function StudioDashboard({
   const [dismissedOnboarding, setDismissedOnboarding] = useState(false);
   const [showQuickPublish, setShowQuickPublish] = useState(false);
   const [quickPublishScreenId, setQuickPublishScreenId] = useState<string | undefined>(undefined);
+  const [quickPublishMediaId, setQuickPublishMediaId] = useState<string | undefined>(undefined);
   const [showQuickGuide, setShowQuickGuide] = useState(false);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState<string | null>(null);
@@ -207,7 +208,7 @@ export function StudioDashboard({
   const [schedEnd, setSchedEnd] = useState('20:00');
   const [schedStartDate, setSchedStartDate] = useState('');
   const [schedEndDate, setSchedEndDate] = useState('');
-  const [schedPriority, setSchedPriority] = useState(20);
+  const schedPriority = 20;
 
   // Venue form state
   const [venueName, setVenueName] = useState('');
@@ -795,12 +796,12 @@ export function StudioDashboard({
             />
             <div className="min-w-0">
               <h1 className="truncate text-sm font-extrabold tracking-tight text-white sm:text-base">
-                TYM Screen <span className="text-[#D4A853]">Studio</span>
+                TYM Screen <span className="hidden text-[#D4A853] sm:inline">Studio</span>
               </h1>
               <p className="hidden truncate text-xs text-zinc-400 sm:block">
                 {isAdmin
-                  ? 'Quản lý màn hình TV quảng cáo · TYM Production'
-                  : `${state.venues[0]?.name ?? 'Cổng Chủ Quán'}`}
+                  ? t.studioSubtitle
+                  : `${state.venues[0]?.name ?? t.clientTab}`}
               </p>
             </div>
           </div>
@@ -1326,18 +1327,18 @@ export function StudioDashboard({
                             ) : activeClipMedia ? (
                               activeClipMedia.mediaType === 'video' ? (
                                 <video
-                                  src={activeClipMedia.publicUrl}
+                                  src={`${activeClipMedia.publicUrl}#t=2.5`}
                                   muted
                                   playsInline
                                   preload="metadata"
-                                  className="h-full w-full object-cover opacity-90"
+                                  className="h-full w-full object-contain bg-black opacity-95"
                                 />
                               ) : (
                                 // eslint-disable-next-line @next/next/no-img-element
                                 <img
                                   src={activeClipMedia.publicUrl}
                                   alt={activeClipMedia.title}
-                                  className="h-full w-full object-cover opacity-90"
+                                  className="h-full w-full object-contain bg-black opacity-95"
                                 />
                               )
                             ) : (
@@ -1888,55 +1889,70 @@ export function StudioDashboard({
               </div>
             </div>
 
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
               {filteredMedia.map((asset) => (
                 <div
                   key={asset.id}
-                  className="group overflow-hidden rounded-2xl border border-white/10 bg-[#11151C] transition hover:border-[#D4A853]/40"
+                  className="group overflow-hidden rounded-2xl border border-white/10 bg-[#11151C] transition hover:border-[#D4A853]/45"
                 >
                   <div
                     onClick={() => setPreviewAsset(asset)}
-                    className="relative aspect-[9/14] cursor-pointer overflow-hidden bg-black"
+                    className="relative aspect-[4/3] cursor-pointer overflow-hidden bg-zinc-950"
                   >
                     {asset.mediaType === 'video' ? (
                       <video
-                        src={asset.publicUrl}
+                        src={`${asset.publicUrl}#t=2.5`}
                         muted
                         playsInline
                         preload="metadata"
-                        className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                        className="h-full w-full object-contain transition duration-300 group-hover:scale-[1.03]"
                       />
                     ) : (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
                         src={asset.publicUrl}
                         alt={asset.title}
-                        className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                        className="h-full w-full object-contain transition duration-300 group-hover:scale-[1.03]"
                       />
                     )}
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/25" />
-                    <span className="absolute left-2.5 top-2.5 rounded-md bg-black/70 px-2 py-0.5 text-[10px] font-bold uppercase text-[#E8C77B] backdrop-blur">
-                      {asset.mediaType === 'video' ? `MP4 · ${asset.durationSec}s` : 'IMAGE'}
+                    <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-black/25" />
+                    <span className="absolute left-2.5 top-2.5 rounded-md bg-black/75 px-2 py-0.5 text-[10px] font-bold uppercase text-[#E8C77B] backdrop-blur">
+                      {asset.mediaType === 'video' ? `MP4 · ${asset.durationSec}s` : 'ẢNH'}
                     </span>
-                    <div className="absolute bottom-2.5 left-2.5 right-2.5 flex items-center justify-between text-[11px] text-zinc-300">
+                    <div className="absolute bottom-2 left-2.5 right-2.5 flex items-center justify-between text-[11px] font-medium text-zinc-200">
                       <span>
-                        {asset.width && asset.height ? `${asset.width}×${asset.height}` : 'HD'}
+                        {asset.width && asset.height
+                          ? asset.height > asset.width
+                            ? `Dọc 9:16`
+                            : `Ngang 16:9`
+                          : 'HD'}
                       </span>
                       <span>{formatBytes(asset.fileSizeBytes)}</span>
                     </div>
                   </div>
 
-                  <div className="p-3.5">
-                    <h4 className="line-clamp-2 text-xs font-bold text-white">{asset.title}</h4>
-                    <div className="mt-2 flex items-center justify-between">
-                      <code className="text-[10px] text-zinc-500">
-                        SHA: {asset.sha256.slice(0, 10)}…
-                      </code>
+                  <div className="space-y-2.5 p-3.5">
+                    <h4 className="line-clamp-2 min-h-[2rem] text-xs font-bold leading-snug text-white">
+                      {asset.title}
+                    </h4>
+                    <div className="flex items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setQuickPublishScreenId(filteredScreens[0]?.id ?? state.screens[0]?.id);
+                          setQuickPublishMediaId(asset.id);
+                          setShowQuickPublish(true);
+                        }}
+                        className="inline-flex min-h-[34px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-[#D4A853]/40 bg-[#D4A853]/12 px-2.5 py-1.5 text-[11px] font-bold text-[#F5DFAC] transition hover:bg-[#D4A853]/25"
+                      >
+                        <Tv className="h-3.5 w-3.5" />
+                        Đưa lên TV
+                      </button>
                       <button
                         type="button"
                         onClick={() => void handleDeleteMedia(asset.id)}
                         title="Xóa file"
-                        className="rounded-lg p-1.5 text-zinc-500 transition hover:bg-red-500/15 hover:text-red-400"
+                        className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-xl border border-white/10 text-zinc-400 transition hover:border-red-500/40 hover:bg-red-500/15 hover:text-red-400"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
@@ -2103,10 +2119,10 @@ export function StudioDashboard({
                                   <div className="h-11 w-8 shrink-0 overflow-hidden rounded-md border border-white/10 bg-black">
                                     {media.mediaType === 'video' ? (
                                       <video
-                                        src={media.publicUrl}
+                                        src={`${media.publicUrl}#t=2.5`}
                                         muted
                                         preload="metadata"
-                                        className="h-full w-full object-cover"
+                                        className="h-full w-full object-contain bg-black"
                                       />
                                     ) : (
                                       // eslint-disable-next-line @next/next/no-img-element
@@ -2198,17 +2214,36 @@ export function StudioDashboard({
                               { mediaId: m.id, durationSec: m.durationSec },
                             ])
                           }
-                          className="flex items-center justify-between gap-2 rounded-xl border border-white/8 bg-[#090B0F] px-3 py-2.5 text-left transition hover:border-[#D4A853]/50"
+                          className="flex items-center justify-between gap-2.5 rounded-xl border border-white/8 bg-[#090B0F] p-2 text-left transition hover:border-[#D4A853]/50"
                         >
-                          <div className="min-w-0">
-                            <p className="truncate text-xs font-semibold text-zinc-100">
-                              {m.title}
-                            </p>
-                            <p className="text-[10px] text-zinc-500">
-                              {m.mediaType.toUpperCase()} · {m.durationSec}s
-                            </p>
+                          <div className="flex min-w-0 items-center gap-2.5">
+                            <div className="h-11 w-14 shrink-0 overflow-hidden rounded-lg border border-white/10 bg-black">
+                              {m.mediaType === 'video' ? (
+                                <video
+                                  src={`${m.publicUrl}#t=2.5`}
+                                  muted
+                                  preload="metadata"
+                                  className="h-full w-full object-contain"
+                                />
+                              ) : (
+                                // eslint-disable-next-line @next/next/no-img-element
+                                <img
+                                  src={m.publicUrl}
+                                  alt={m.title}
+                                  className="h-full w-full object-contain"
+                                />
+                              )}
+                            </div>
+                            <div className="min-w-0">
+                              <p className="truncate text-xs font-semibold text-zinc-100">
+                                {m.title}
+                              </p>
+                              <p className="text-[10px] text-zinc-400">
+                                {m.mediaType === 'video' ? 'Video MP4' : 'Ảnh Poster'} · {m.durationSec}s
+                              </p>
+                            </div>
                           </div>
-                          <span className="shrink-0 rounded-lg bg-[#D4A853]/15 px-2 py-1 text-[11px] font-bold text-[#E8C77B]">
+                          <span className="shrink-0 rounded-lg bg-[#D4A853]/15 px-2.5 py-1.5 text-[11px] font-bold text-[#E8C77B]">
                             + Thêm
                           </span>
                         </button>
@@ -2241,10 +2276,10 @@ export function StudioDashboard({
               >
                 <div>
                   <h3 className="text-sm font-bold text-white">
-                    Tạo Lịch Chạy Khung Giờ (Offline-Safe Dayparting)
+                    Hẹn Giờ Đổi Menu Tự Động
                   </h3>
                   <p className="mt-0.5 text-xs text-zinc-400">
-                    TV tải sẵn mọi Playlist & tự chuyển theo đồng hồ thực tế dù rớt Wi-Fi.
+                    Ví dụ: sáng tự chiếu Menu Sáng, chiều tự đổi sang Món Tiệc — TV chạy đúng giờ kể cả khi rớt Wi-Fi.
                   </p>
                 </div>
 
@@ -2325,14 +2360,14 @@ export function StudioDashboard({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-2 gap-2.5">
                   <div>
                     <label className="mb-1 block text-xs text-zinc-400">Từ giờ</label>
                     <input
                       type="time"
                       value={schedStart}
                       onChange={(e) => setSchedStart(e.target.value)}
-                      className="w-full rounded-xl border border-white/12 bg-[#090B0F] px-2.5 py-2 text-xs text-white outline-none focus:border-[#D4A853]"
+                      className="w-full rounded-xl border border-white/12 bg-[#090B0F] px-3 py-2 text-xs text-white outline-none focus:border-[#D4A853]"
                     />
                   </div>
                   <div>
@@ -2341,16 +2376,7 @@ export function StudioDashboard({
                       type="time"
                       value={schedEnd}
                       onChange={(e) => setSchedEnd(e.target.value)}
-                      className="w-full rounded-xl border border-white/12 bg-[#090B0F] px-2.5 py-2 text-xs text-white outline-none focus:border-[#D4A853]"
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-xs text-zinc-400">Độ ưu tiên</label>
-                    <input
-                      type="number"
-                      value={schedPriority}
-                      onChange={(e) => setSchedPriority(Number(e.target.value) || 10)}
-                      className="w-full rounded-xl border border-white/12 bg-[#090B0F] px-2.5 py-2 text-xs text-white outline-none focus:border-[#D4A853]"
+                      className="w-full rounded-xl border border-white/12 bg-[#090B0F] px-3 py-2 text-xs text-white outline-none focus:border-[#D4A853]"
                     />
                   </div>
                 </div>
@@ -2389,28 +2415,76 @@ export function StudioDashboard({
                 </button>
               </form>
 
-              {/* TCL Fire TV Power Routine tip */}
-              <div className="rounded-2xl border border-[#D4A853]/25 bg-[#D4A853]/8 p-4 text-xs text-zinc-300 space-y-1.5">
+              {/* Universal Power-Saving Tip */}
+              <div className="space-y-1.5 rounded-2xl border border-[#D4A853]/25 bg-[#D4A853]/8 p-4 text-xs text-zinc-300">
                 <p className="flex items-center gap-1.5 font-bold text-[#E8C77B]">
                   <Sparkles className="h-4 w-4" />
-                  Mẹo Tự Bật / Tắt Nguồn TV TCL Fire TV (Miễn Phí)
+                  Mẹo Tự Bật / Tắt Nguồn TV Tiết Kiệm Điện
                 </p>
-                <p className="text-zinc-400 leading-relaxed">
-                  Tạo 3 Alexa Routines trên điện thoại: <strong>10:25 sáng (T4–CN)</strong> bật TV
-                  + mở TYM Screen; <strong>20:05 tối (T4–CN)</strong> tắt TV; và{' '}
-                  <strong>12:00 trưa Thứ 3</strong> bật 5 phút rồi tắt để TV không bị ngủ sâu
-                  (anti-deep-sleep) qua 2 ngày nghỉ T2–T3.
+                <p className="leading-relaxed text-zinc-400">
+                  Kết hợp mục <strong>Giờ mở / ngủ đen</strong> trên thẻ TV cùng <strong>Alexa Routine</strong> (trên Fire TV) hoặc <strong>Google Home Routine</strong> để TV tự tắt hẳn vào cuối ngày và tự bật mở lại trước giờ mở cửa 5 phút.
                 </p>
               </div>
             </div>
 
-            <div className="space-y-3 lg:col-span-7">
+            <div className="space-y-4 lg:col-span-7">
               <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-400">
                 Các Khung Giờ Đang Kích Hoạt ({state.schedules.length})
               </h3>
               {state.schedules.length === 0 ? (
-                <div className="rounded-2xl border border-dashed border-white/12 bg-[#11151C] p-10 text-center text-xs text-zinc-500">
-                  Chưa có khung giờ riêng — mọi TV đang chạy Playlist mặc định cả ngày.
+                <div className="space-y-4 rounded-2xl border border-white/10 bg-[#11151C] p-6">
+                  <div className="text-center">
+                    <p className="text-sm font-bold text-white">
+                      TV hiện đang phát Menu chính cả ngày
+                    </p>
+                    <p className="mt-1 text-xs text-zinc-400">
+                      Muốn tự đổi thực đơn theo buổi? Bấm chọn nhanh 1 mẫu bên dưới để điền sẵn vào khung tạo lịch:
+                    </p>
+                  </div>
+                  <div className="grid gap-2.5 sm:grid-cols-3">
+                    {[
+                      {
+                        label: 'Menu Sáng · Cà Phê',
+                        days: [1, 2, 3, 4, 5, 6, 7],
+                        start: '07:00',
+                        end: '11:30',
+                        sub: 'Cả tuần · 07:00–11:30',
+                      },
+                      {
+                        label: 'Combo Trưa Giờ Vàng',
+                        days: [1, 2, 3, 4, 5],
+                        start: '11:30',
+                        end: '14:30',
+                        sub: 'T2–T6 · 11:30–14:30',
+                      },
+                      {
+                        label: 'Món Tiệc Cuối Tuần',
+                        days: [5, 6, 7],
+                        start: '15:30',
+                        end: '20:00',
+                        sub: 'T6–CN · 15:30–20:00',
+                      },
+                    ].map((preset) => (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        onClick={() => {
+                          setSchedName(preset.label);
+                          setSchedDays(preset.days);
+                          setSchedStart(preset.start);
+                          setSchedEnd(preset.end);
+                          showToast(`Đã điền sẵn mẫu "${preset.label}" — chọn Playlist rồi bấm Lưu!`);
+                        }}
+                        className="rounded-xl border border-white/10 bg-[#090B0F] p-3.5 text-left transition hover:border-[#D4A853]/60 hover:bg-[#D4A853]/10"
+                      >
+                        <p className="text-xs font-bold text-[#F5DFAC]">{preset.label}</p>
+                        <p className="mt-1 font-mono text-[11px] text-zinc-400">{preset.sub}</p>
+                        <p className="mt-2 text-[11px] font-semibold text-emerald-300">
+                          Dùng mẫu này →
+                        </p>
+                      </button>
+                    ))}
+                  </div>
                 </div>
               ) : (
                 state.schedules.map((sc) => {
@@ -2477,7 +2551,7 @@ export function StudioDashboard({
                   $
                   {state.venues
                     .filter((v) => (v.billingStatus ?? 'active') === 'active')
-                    .reduce((sum, v) => sum + (v.monthlyPriceCad ?? 69), 0)}{' '}
+                    .reduce((sum, v) => sum + (v.monthlyPriceCad ?? 89), 0)}{' '}
                   <span className="font-sans text-xs font-normal text-zinc-400">CAD/tháng</span>
                 </p>
               </div>
@@ -2511,7 +2585,7 @@ export function StudioDashboard({
                   const tvCount = state.screens.filter((s) => s.venueId === venue.id).length;
                   const status = venue.billingStatus ?? 'active';
                   const plan = venue.planTier ?? 'pro';
-                  const price = venue.monthlyPriceCad ?? 69;
+                  const price = venue.monthlyPriceCad ?? 89;
                   const maxTv = venue.maxScreens ?? 3;
                   const badgeStyle =
                     status === 'active'
@@ -3151,8 +3225,12 @@ export function StudioDashboard({
           mediaAssets={state.mediaAssets}
           playlists={state.playlists}
           initialScreenId={quickPublishScreenId}
+          initialMediaId={quickPublishMediaId}
           locale={locale}
-          onClose={() => setShowQuickPublish(false)}
+          onClose={() => {
+            setShowQuickPublish(false);
+            setQuickPublishMediaId(undefined);
+          }}
           onPublished={async (msg) => {
             await fetchState();
             showToast(msg);

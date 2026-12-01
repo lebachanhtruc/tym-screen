@@ -217,7 +217,7 @@ export function MediaUploadPanel({
         <div>
           <h3 className="text-sm font-bold text-white">Tải Video / Poster Mới Lên Thư Viện</h3>
           <p className="text-xs text-zinc-400">
-            Hỗ trợ MP4 (H.264 1080×1920 hoặc 1920×1080), JPG, PNG, WebP · Tự động tạo chữ ký SHA-256 cho TV tải offline
+            Hỗ trợ Video MP4 và Ảnh Poster (JPG, PNG, WebP) · TV tự tải về bộ nhớ trong để phát mượt dù rớt Wi-Fi
           </p>
         </div>
         <select
@@ -267,8 +267,8 @@ export function MediaUploadPanel({
         <p className="text-sm font-semibold text-white">
           {uploading ? 'Đang xử lý & tải lên...' : 'Kéo thả video/ảnh vào đây hoặc bấm để chọn file'}
         </p>
-        <p className="mt-1 text-xs text-zinc-500">
-          Upload thẳng lên Cloudflare R2 (hoặc ổ đĩa Local Pilot) — không nghẽn băng thông server
+        <p className="mt-1 text-xs text-zinc-400">
+          Khuyên dùng video MP4 dưới 100 MB để TV tải về nhanh chóng (hỗ trợ cả TV ngang 16:9 và TV dọc 9:16)
         </p>
       </div>
 

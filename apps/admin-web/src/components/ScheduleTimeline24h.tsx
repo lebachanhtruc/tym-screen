@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { CalendarClock, Moon, AlertTriangle } from 'lucide-react';
+import { CalendarClock, Moon, Sun, AlertTriangle } from 'lucide-react';
 import type { Playlist, Screen, ScreenSchedule } from '@/lib/types';
 
 const DAYS = [
@@ -15,8 +15,7 @@ const DAYS = [
 ];
 
 const BAR_COLORS = [
-  'bg-[#D4A853] text-black',
-  'bg-emerald-400 text-black',
+  'bg-gradient-to-r from-[#D4A853] to-[#E8C77B] text-black',
   'bg-sky-400 text-black',
   'bg-amber-300 text-black',
   'bg-rose-400 text-black',
@@ -86,14 +85,16 @@ export function ScheduleTimeline24h({
     playlists.find((p) => p.id === screen.defaultPlaylistId)?.name ?? 'Playlist mặc định';
 
   return (
-    <div className="rounded-2xl border border-white/10 bg-[#11151C] p-5 space-y-4">
+    <div className="space-y-4 rounded-2xl border border-white/10 bg-[#11151C] p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <CalendarClock className="h-4 w-4 text-[#D4A853]" />
+        <div className="flex items-center gap-2.5">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#D4A853]/15 text-[#E8C77B] ring-1 ring-[#D4A853]/35">
+            <CalendarClock className="h-4 w-4" />
+          </div>
           <div>
-            <h3 className="text-sm font-bold text-white">Timeline 24 Giờ Trực Quan</h3>
+            <h3 className="text-sm font-bold text-white">Dòng Thời Gian TV Trong Ngày (24 Giờ)</h3>
             <p className="text-xs text-zinc-400">
-              Nhìn nhanh khung giờ sáng, giờ ngủ đen và các lịch phát chồng nhau trong ngày.
+              Màu xanh lá là giờ TV phát sáng, màu tím đậm là giờ tự ngủ tiết kiệm điện, màu vàng là lịch đổi Menu riêng.
             </p>
           </div>
         </div>
@@ -121,7 +122,7 @@ export function ScheduleTimeline24h({
                 onClick={() => setSelectedDay(d.iso)}
                 className={`rounded-lg px-2.5 py-1 text-xs font-bold transition ${
                   selectedDay === d.iso
-                    ? 'bg-[#D4A853]/20 text-[#F5DFAC]'
+                    ? 'bg-[#D4A853] text-black shadow-sm'
                     : 'text-zinc-400 hover:text-white'
                 }`}
               >
@@ -132,90 +133,131 @@ export function ScheduleTimeline24h({
         </div>
       </div>
 
-      {/* 24-hour Visual Track */}
+      {/* High-Contrast 24-hour Visual Track */}
       <div className="space-y-2">
-        <div className="relative h-11 w-full overflow-hidden rounded-xl border border-white/10 bg-[#090B0F]">
-          {/* Base Layer: Blackout Sleep if activeHours enabled, else Default Playlist */}
+        <div className="relative h-14 w-full overflow-hidden rounded-xl border border-white/15 bg-[#090B0F]">
+          {/* Subtle 4-hour vertical grid ticks */}
+          {[16.66, 33.33, 50, 66.66, 83.33].map((pct) => (
+            <div
+              key={pct}
+              style={{ left: `${pct}%` }}
+              className="pointer-events-none absolute inset-y-0 w-px bg-white/8"
+            />
+          ))}
+
+          {/* Base Layer: Clear Sleep vs Bright Active Playback Window */}
           {screen.activeHours?.enabled ? (
             <>
               <div
-                className="absolute inset-0 bg-indigo-950/60"
-                title="Giờ Ngủ Đen (Blackout Sleep Mode)"
-              />
+                className="absolute inset-0 flex items-center justify-between px-3 text-[10px] font-semibold text-indigo-300/75"
+                style={{
+                  backgroundImage:
+                    'repeating-linear-gradient(135deg, rgba(67,56,202,0.22) 0px, rgba(67,56,202,0.22) 8px, rgba(30,27,75,0.45) 8px, rgba(30,27,75,0.45) 16px)',
+                }}
+                title="Giờ Ngủ Đen (Tiết kiệm điện)"
+              >
+                <span className="inline-flex items-center gap-1">
+                  <Moon className="h-3 w-3" />
+                  <span className="hidden sm:inline">Ngủ đêm</span>
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <Moon className="h-3 w-3" />
+                  <span className="hidden sm:inline">Ngủ tối</span>
+                </span>
+              </div>
               {activeWindows.map((w, idx) => {
                 const left = (w.startMin / 1440) * 100;
-                const width = Math.max(0.5, ((w.endMin - w.startMin) / 1440) * 100);
+                const width = Math.max(2, ((w.endMin - w.startMin) / 1440) * 100);
                 return (
                   <div
                     key={idx}
                     style={{ left: `${left}%`, width: `${width}%` }}
                     title={`Giờ hoạt động: ${w.startTime}–${w.endTime} (${defaultPlName})`}
-                    className="absolute inset-y-0 bg-zinc-800/80 border-x border-white/10"
-                  />
+                    className="absolute inset-y-0 flex items-center justify-center overflow-hidden border-x-2 border-emerald-400/80 bg-emerald-500/25 px-2 text-[11px] font-bold text-emerald-100"
+                  >
+                    <span className="inline-flex items-center gap-1.5 truncate">
+                      <Sun className="h-3.5 w-3.5 shrink-0 text-emerald-300" />
+                      <span className="truncate">
+                        {w.startTime}–{w.endTime} · {defaultPlName}
+                      </span>
+                    </span>
+                  </div>
                 );
               })}
+              {activeWindows.length === 0 && (
+                <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-xs font-bold text-indigo-200">
+                  <Moon className="mr-1.5 h-3.5 w-3.5" />
+                  Quán nghỉ ngày này — TV ngủ tiết kiệm điện cả ngày
+                </div>
+              )}
             </>
           ) : (
             <div
-              className="absolute inset-0 bg-zinc-800/60"
+              className="absolute inset-0 flex items-center justify-center bg-emerald-500/20 text-xs font-bold text-emerald-100"
               title={`Chạy 24/7 (${defaultPlName})`}
-            />
+            >
+              <Sun className="mr-1.5 h-3.5 w-3.5 text-emerald-300" />
+              Phát 24/7 · {defaultPlName}
+            </div>
           )}
 
           {/* Scheduled Campaign Overlay Blocks */}
           {daySchedules.map((sc, idx) => {
             const left = (sc.startMin / 1440) * 100;
-            const width = Math.max(1.5, ((sc.endMin - sc.startMin) / 1440) * 100);
+            const width = Math.max(3, ((sc.endMin - sc.startMin) / 1440) * 100);
             const plName = playlists.find((p) => p.id === sc.playlistId)?.name ?? 'Playlist';
             return (
               <div
                 key={sc.id}
                 style={{ left: `${left}%`, width: `${width}%` }}
-                title={`${sc.name} (${sc.startTime}–${sc.endTime}) → ${plName} · Ưu tiên ${sc.priority}`}
-                className={`absolute top-1.5 bottom-1.5 flex items-center justify-center overflow-hidden rounded-md px-1.5 text-[11px] font-bold shadow ${
+                title={`${sc.name} (${sc.startTime}–${sc.endTime}) → ${plName}`}
+                className={`absolute top-1.5 bottom-1.5 flex items-center justify-center overflow-hidden rounded-lg px-2 text-[11px] font-extrabold shadow-lg ${
                   BAR_COLORS[idx % BAR_COLORS.length]
                 }`}
               >
-                <span className="truncate">{sc.name}</span>
+                <span className="truncate">
+                  {sc.name} ({sc.startTime}–{sc.endTime})
+                </span>
               </div>
             );
           })}
         </div>
 
-        {/* Hour Ticks */}
+        {/* Crisp 4-Hour Ticks */}
         <div className="flex justify-between font-mono text-[11px] text-zinc-400">
           <span>00:00</span>
-          <span>06:00</span>
+          <span className="hidden sm:inline">04:00</span>
+          <span>08:00</span>
           <span>12:00</span>
-          <span>18:00</span>
+          <span>16:00</span>
+          <span className="hidden sm:inline">20:00</span>
           <span>24:00</span>
         </div>
       </div>
 
       {/* Legend & Overlap Notice */}
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-400">
-        <div className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-300">
+        <div className="flex flex-wrap items-center gap-4">
           {screen.activeHours?.enabled && (
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-sm bg-indigo-900 ring-1 ring-indigo-400/50" />
-              <Moon className="h-3 w-3 text-indigo-300" />
-              Ngủ đen
+              <span className="h-3 w-3 rounded-sm border border-indigo-400/60 bg-indigo-900" />
+              Giờ ngủ tiết kiệm điện
             </span>
           )}
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-sm bg-zinc-700" />
-            Mặc định: <strong className="text-zinc-200">{defaultPlName}</strong>
+            <span className="h-3 w-3 rounded-sm border border-emerald-400/80 bg-emerald-500/35" />
+            Menu chính: <strong className="text-white">{defaultPlName}</strong>
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-sm bg-[#D4A853]" />
-            Khung giờ riêng ({daySchedules.length})
+            <span className="h-3 w-3 rounded-sm bg-[#D4A853]" />
+            Lịch đổi Menu riêng ({daySchedules.length})
           </span>
         </div>
 
         {overlapWarning && (
           <span className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400/35 bg-amber-500/10 px-2.5 py-1 text-xs font-semibold text-amber-200">
             <AlertTriangle className="h-3.5 w-3.5" />
-            Có lịch trùng giờ — TV ưu tiên lịch có Độ ưu tiên cao hơn
+            Có 2 lịch trùng giờ — TV sẽ tự chọn lịch ưu tiên cao hơn
           </span>
         )}
       </div>

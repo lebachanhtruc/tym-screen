@@ -476,7 +476,7 @@ export function LandingPage({ isAuthenticated }: { isAuthenticated: boolean }) {
             />
             <div className="min-w-0">
               <p className="truncate text-sm font-extrabold tracking-tight text-white sm:text-base">
-                TYM Screen <span className="text-[#D4A853]">Studio</span>
+                TYM Screen <span className="hidden text-[#D4A853] sm:inline">Studio</span>
               </p>
               <p className="hidden text-[11px] text-zinc-400 sm:block">
                 Digital Signage by TYM Production
@@ -844,9 +844,11 @@ export function LandingPage({ isAuthenticated }: { isAuthenticated: boolean }) {
                     onChange={(e) => setPlanInterest(e.target.value)}
                     className="w-full rounded-xl border border-white/12 bg-[#090B0F] px-3.5 py-2.5 text-sm text-white outline-none focus:border-[#D4A853]"
                   >
-                    <option value="starter">Starter ($39 CAD)</option>
-                    <option value="pro">Pro + AI Video ($89 CAD)</option>
-                    <option value="agency">Multi-Location ($149 CAD)</option>
+                    {copy.plans.map((p) => (
+                      <option key={p.key} value={p.key}>
+                        {p.name} ({p.price} CAD)
+                      </option>
+                    ))}
                   </select>
                 </div>
               </div>
