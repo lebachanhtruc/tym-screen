@@ -956,7 +956,7 @@ export function StudioDashboard({
               <img
                 src="/tym-logo.png"
                 alt="TYM Production"
-                className="h-9 w-9 shrink-0 rounded-xl shadow-md shadow-[#D4A853]/15 ring-1 ring-[#D4A853]/30 sm:h-11 sm:w-11"
+                className="h-8 w-8 shrink-0 rounded-xl shadow-md shadow-[#D4A853]/15 ring-1 ring-[#D4A853]/30 sm:h-11 sm:w-11"
               />
             )}
             <div className="min-w-0">
@@ -976,7 +976,7 @@ export function StudioDashboard({
                 </>
               ) : (
                 <>
-                  <h1 className="truncate text-sm font-extrabold tracking-tight text-white sm:text-base">
+                  <h1 className="truncate text-[13px] font-extrabold tracking-tight text-white sm:text-base">
                     TYM Screen <span className="hidden text-[#D4A853] sm:inline">Studio</span>
                   </h1>
                   <p className="hidden truncate text-xs text-zinc-400 sm:block">
@@ -987,14 +987,14 @@ export function StudioDashboard({
             </div>
           </div>
 
-          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+          <div className="flex shrink-0 items-center gap-1 sm:gap-2">
             {/* Always-available 3-min Quick Guide button */}
             <button
               type="button"
               onClick={() => setShowQuickGuide(true)}
               data-tip={tips.guideBtn}
               aria-label={t.guideBtn}
-              className="inline-flex h-9 w-9 items-center justify-center gap-1.5 rounded-xl border border-[#D4A853]/35 bg-[#D4A853]/10 text-xs font-bold text-[#F5DFAC] transition hover:bg-[#D4A853]/20 sm:h-auto sm:min-h-[38px] sm:w-auto sm:px-3 sm:py-1.5"
+              className="inline-flex h-8 w-8 items-center justify-center gap-1.5 rounded-xl border border-[#D4A853]/35 bg-[#D4A853]/10 text-xs font-bold text-[#F5DFAC] transition hover:bg-[#D4A853]/20 sm:h-auto sm:min-h-[38px] sm:w-auto sm:px-3 sm:py-1.5"
             >
               <HelpCircle className="h-4 w-4 shrink-0" />
               <span className="hidden sm:inline">{t.guideBtn}</span>
@@ -1006,7 +1006,7 @@ export function StudioDashboard({
                 onClick={() => setShowPasswordModal(true)}
                 data-tip={tips.changePasswordBtn}
                 aria-label={t.changePasswordBtn}
-                className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-[#11151C] text-zinc-300 transition hover:border-[#D4A853]/40 hover:text-[#F5DFAC] sm:h-10 sm:w-10"
+                className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/10 bg-[#11151C] text-zinc-300 transition hover:border-[#D4A853]/40 hover:text-[#F5DFAC] sm:h-10 sm:w-10"
               >
                 <KeyRound className="h-4 w-4" />
               </button>
@@ -1024,7 +1024,7 @@ export function StudioDashboard({
                   }}
                   data-tip={tips.localeSwitch}
                   aria-label="Language"
-                  className="inline-flex h-9 min-w-[34px] items-center justify-center rounded-xl border border-white/10 bg-[#11151C] px-2 text-[11px] font-bold uppercase text-[#F5DFAC] transition hover:border-[#D4A853]/40 sm:hidden"
+                  className="inline-flex h-8 min-w-[30px] items-center justify-center rounded-xl border border-white/10 bg-[#11151C] px-1.5 text-[10px] font-bold uppercase text-[#F5DFAC] transition hover:border-[#D4A853]/40 sm:hidden"
                 >
                   {locale}
                 </button>
@@ -1077,7 +1077,7 @@ export function StudioDashboard({
                   setShowPairingModal(true);
                 }}
                 data-tip={tips.pairTvBtn}
-                className="inline-flex h-9 items-center gap-1 rounded-xl bg-gradient-to-r from-[#D4A853] to-[#B98B35] px-2.5 text-[11px] font-bold text-black shadow-lg shadow-[#D4A853]/15 transition hover:brightness-110 sm:h-auto sm:min-h-[38px] sm:gap-1.5 sm:px-3.5 sm:py-2 sm:text-xs"
+                className="inline-flex h-8 shrink-0 items-center gap-1 rounded-xl bg-gradient-to-r from-[#D4A853] to-[#B98B35] px-2 text-[11px] font-bold text-black shadow-lg shadow-[#D4A853]/15 transition hover:brightness-110 sm:h-auto sm:min-h-[38px] sm:gap-1.5 sm:px-3.5 sm:py-2 sm:text-xs"
               >
                 <Plus className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" />
                 <span className="sm:hidden">{t.pairTvShort}</span>
@@ -1091,7 +1091,7 @@ export function StudioDashboard({
                 onClick={() => setShowAlertModal(true)}
                 data-tip={tips.alertsBtn}
                 aria-label={tips.alertsBtn}
-                className={`relative flex h-9 w-9 items-center justify-center rounded-xl border transition sm:h-10 sm:w-10 ${
+                className={`relative flex h-8 w-8 items-center justify-center rounded-xl border transition sm:h-10 sm:w-10 ${
                   (state.offlineAlerts?.length ?? 0) > 0
                     ? 'border-red-500/45 bg-red-500/15 text-red-300 hover:bg-red-500/25'
                     : 'border-white/10 bg-[#11151C] text-zinc-300 hover:border-[#D4A853]/40 hover:text-[#F5DFAC]'
@@ -1131,7 +1131,7 @@ export function StudioDashboard({
               onClick={() => void onLogout()}
               data-tip={tips.logoutBtn}
               aria-label={t.logoutBtn}
-              className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-[#11151C] text-zinc-300 transition hover:border-red-500/40 hover:text-red-300 sm:h-10 sm:w-10"
+              className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/10 bg-[#11151C] text-zinc-300 transition hover:border-red-500/40 hover:text-red-300 sm:h-10 sm:w-10"
             >
               <LogOut className="h-4 w-4" />
             </button>
