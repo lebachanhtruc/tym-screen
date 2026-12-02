@@ -914,6 +914,154 @@ export async function claimScreenByCode(params: {
   return { screen: scr, deviceToken: plainToken };
 }
 
+/**
+ * Re-pair an existing TV screen slot with a newly registered 6-char pairing code
+ * (e.g., after reinstalling the Android TV app or swapping to a new Fire TV Stick).
+ * Preserves 100% of screen settings, schedules, active hours, overlays, QR & analytics history.
+ */
+export async function repairScreenByCode(params: {
+  screenId: string;
+  pairingCode: string;
+}): Promise<{ screen: Screen; deviceToken: string; previousDeviceUuid: string }> {
+  const code = normalizePairingCode(params.pairingCode);
+  const plainToken = generateDeviceToken();
+  const tokenHash = hashToken(plainToken);
+  const now = new Date().toISOString();
+
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { data: pendingScr, error: pErr } = await sb
+      .from('screens')
+      .select('*')
+      .eq('pairing_code', code)
+      .eq('status', 'pending')
+      .single();
+    if (pErr || !pendingScr) {
+      throw new Error('Mã ghép không tồn tại hoặc đã hết hạn (15 phút).');
+    }
+    if (
+      pendingScr.pairing_expires_at &&
+      new Date(pendingScr.pairing_expires_at).getTime() < Date.now()
+    ) {
+      throw new Error('Mã ghép đã hết hạn. Vui lòng bấm làm mới mã trên TV.');
+    }
+
+    const { data: targetScr, error: tErr } = await sb
+      .from('screens')
+      .select('*')
+      .eq('id', params.screenId)
+      .single();
+    if (tErr || !targetScr) {
+      throw new Error('Không tìm thấy màn hình TV cũ để ghép lại.');
+    }
+    if (targetScr.id === pendingScr.id) {
+      throw new Error('Không thể ghép lại mã lên chính thiết bị đang chờ ghép.');
+    }
+
+    const previousDeviceUuid = String(targetScr.device_uuid);
+    const newDeviceUuid = String(pendingScr.device_uuid);
+    const newAppVersion = (pendingScr.app_version as string | null) ?? (targetScr.app_version as string | null) ?? null;
+
+    // Delete temporary unclaimed pending row first so UNIQUE(device_uuid) is freed cleanly.
+    // The TV polls /api/devices/claim-status every 4s and safely ignores transient non-paired states.
+    const { error: delErr } = await sb.from('screens').delete().eq('id', pendingScr.id);
+    if (delErr) throw delErr;
+
+    const { data: updated, error: upErr } = await sb
+      .from('screens')
+      .update({
+        device_uuid: newDeviceUuid,
+        device_token_hash: tokenHash,
+        pending_plain_token: plainToken,
+        pairing_code: null,
+        pairing_expires_at: null,
+        status: 'paired',
+        app_version: newAppVersion,
+        ota_prompt_at: null,
+        ota_ready_version: null,
+        offline_alert_sent_at: null,
+        manifest_version: (targetScr.manifest_version ?? 1) + 1,
+        updated_at: now,
+      })
+      .eq('id', targetScr.id)
+      .select()
+      .single();
+    if (upErr) throw upErr;
+
+    return {
+      deviceToken: plainToken,
+      previousDeviceUuid,
+      screen: {
+        id: updated.id,
+        orgId: updated.org_id,
+        venueId: updated.venue_id,
+        name: updated.name,
+        deviceUuid: updated.device_uuid,
+        status: updated.status,
+        orientationDeg: updated.orientation_deg,
+        scaleMode: (updated.scale_mode === 'fill' ? 'fill' : 'fit') as ScaleMode,
+        muted: updated.muted,
+        volumePct: typeof updated.volume_pct === 'number' ? updated.volume_pct : 100,
+        defaultPlaylistId: updated.default_playlist_id,
+        activeHours: (updated.active_hours as ActiveHoursConfig | null) ?? null,
+        flashNotice: (updated.flash_notice as FlashNoticeConfig | null) ?? null,
+        overlayConfig: (updated.overlay_config as OverlayConfig | null) ?? null,
+        tags: Array.isArray(updated.tags) ? (updated.tags as string[]) : [],
+        pixelShiftEnabled: Boolean(updated.pixel_shift_enabled),
+        dailyRestartHour: typeof updated.daily_restart_hour === 'number' ? updated.daily_restart_hour : 4,
+        restartRequestedAt: updated.restart_requested_at ?? null,
+        manifestVersion: updated.manifest_version,
+        appVersion: updated.app_version ?? null,
+        otaPromptAt: updated.ota_prompt_at ?? null,
+        otaReadyVersion: updated.ota_ready_version ?? null,
+        screenshotRequestedAt: updated.screenshot_requested_at ?? null,
+        lastScreenshotUrl: updated.last_screenshot_url ?? null,
+        lastScreenshotAt: updated.last_screenshot_at ?? null,
+        lastSeenAt: updated.last_seen_at,
+        lastPlayingTitle: updated.last_playing_title,
+        freeStorageMb: updated.free_storage_mb,
+        cacheFilesCount: updated.cache_files_count ?? null,
+        updatedAt: updated.updated_at,
+      },
+    };
+  }
+
+  const store = readLocalStore();
+  const pendingScr = store.screens.find((s) => s.pairingCode === code && s.status === 'pending');
+  if (!pendingScr) {
+    throw new Error('Mã ghép không tồn tại hoặc đã hết hạn (15 phút).');
+  }
+  if (pendingScr.pairingExpiresAt && new Date(pendingScr.pairingExpiresAt).getTime() < Date.now()) {
+    throw new Error('Mã ghép đã hết hạn. Vui lòng bấm làm mới mã trên TV.');
+  }
+  const targetScr = store.screens.find((s) => s.id === params.screenId);
+  if (!targetScr) {
+    throw new Error('Không tìm thấy màn hình TV cũ để ghép lại.');
+  }
+  if (targetScr.id === pendingScr.id) {
+    throw new Error('Không thể ghép lại mã lên chính thiết bị đang chờ ghép.');
+  }
+
+  const previousDeviceUuid = targetScr.deviceUuid;
+  store.screens = store.screens.filter((s) => s.id !== pendingScr.id);
+
+  targetScr.deviceUuid = pendingScr.deviceUuid;
+  targetScr.deviceTokenHash = tokenHash;
+  targetScr.pendingPlainToken = plainToken;
+  targetScr.pairingCode = null;
+  targetScr.pairingExpiresAt = null;
+  targetScr.status = 'paired';
+  targetScr.appVersion = pendingScr.appVersion ?? targetScr.appVersion ?? null;
+  targetScr.otaPromptAt = null;
+  targetScr.otaReadyVersion = null;
+  targetScr.offlineAlertSentAt = null;
+  targetScr.manifestVersion += 1;
+  targetScr.updatedAt = now;
+  saveLocalStore(store);
+
+  return { screen: targetScr, deviceToken: plainToken, previousDeviceUuid };
+}
+
 export async function pollDeviceClaimStatus(deviceUuid: string): Promise<{
   status: 'pending' | 'paired' | 'unknown';
   screenId?: string;

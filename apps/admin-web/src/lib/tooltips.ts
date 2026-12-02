@@ -47,6 +47,7 @@ export const STUDIO_TIPS = {
     tvAiVision: 'Dùng Gemini AI tự động kiểm tra ảnh chụp TV xem màn hình có bị đen hay xoay sai góc không.',
     tvTags: 'Gắn nhãn nhóm (VD: cua-kinh, brossard) để cập nhật nội dung đồng loạt nhiều TV.',
     tvRename: 'Đổi tên hiển thị dễ nhớ cho chiếc TV này.',
+    tvRepair: 'Nhập mã 6 ký tự mới sau khi cài lại app hoặc đổi TV Box — giữ nguyên 100% nội dung, giờ bật/tắt & thống kê.',
     tvUnpair: 'Ngắt ghép TV này khỏi hệ thống — TV sẽ trở về màn hình chờ mã ghép 6 ký tự.',
     tvOtaUpdate: 'Cập nhật phiên bản app TYM Screen mới nhất cho chiếc TV này.',
 
@@ -130,6 +131,7 @@ export const STUDIO_TIPS = {
     tvAiVision: 'Gemini AI analyse la capture photo pour détecter un écran noir ou mal orienté.',
     tvTags: 'Ajouter des étiquettes (ex. vitrine, comptoir) pour les mises à jour groupées.',
     tvRename: 'Renommer cet écran TV pour le reconnaître facilement.',
+    tvRepair: 'Saisir un nouveau code 6 caractères après réinstallation ou remplacement — conserve 100 % des réglages et horaires.',
     tvUnpair: 'Dissocier cette TV — elle reviendra à l’écran du code à 6 caractères.',
     tvOtaUpdate: 'Mettre à jour l’application TYM Screen sur cette TV vers la dernière version.',
 
@@ -208,6 +210,7 @@ export const STUDIO_TIPS = {
     tvAiVision: 'Gemini AI inspects the live TV snapshot for blank or rotated screens.',
     tvTags: 'Assign location tags (e.g. window, counter) for bulk multi-TV updates.',
     tvRename: 'Give this TV screen an easy-to-recognize name.',
+    tvRepair: 'Enter a fresh 6-character code after reinstalling the app or swapping hardware — keeps 100% of playlists, hours & stats.',
     tvUnpair: 'Disconnect this TV — it will return to the 6-character pairing screen.',
     tvOtaUpdate: 'Update this TV to the latest TYM Screen player version.',
 

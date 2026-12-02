@@ -23,6 +23,7 @@ import {
   recordDeviceHeartbeat,
   recordDeviceScreenshot,
   registerPendingDevice,
+  repairScreenByCode,
   runOfflineAlertSweep,
   saveScreenVisionAudit,
   updateAlertSettings,
@@ -262,5 +263,101 @@ describe('TYM Screen Store — End-to-End Pairing, Sync Manifest & Heartbeat', (
     expect(await deleteScreen(claimed.screen.id)).toBe(true);
     expect(await deletePlaylist(playlist.id)).toBe(true);
     expect(await deleteVenue(venue.id)).toBe(true);
+  });
+
+  it('re-pairs an existing TV with a new 6-char code while preserving 100% settings and preventing duplicates', async () => {
+    const venue = await createVenue({ name: 'Salon Nail Luxe' });
+    const playlist = await createPlaylist({ venueId: venue.id, name: 'Menu Nail 4K' });
+    const oldReg = await registerPendingDevice({ deviceUuid: 'tv-old-box-001', appVersion: '1.1.0' });
+    const claimed = await claimScreenByCode({
+      pairingCode: oldReg.pairingCode,
+      venueId: venue.id,
+      name: 'TV Quầy Lễ Tân',
+      orientationDeg: 90,
+      defaultPlaylistId: playlist.id,
+      muted: true,
+    });
+    const oldClaim = await pollDeviceClaimStatus('tv-old-box-001');
+    expect(oldClaim.deviceToken).toBeTruthy();
+
+    await updateScreenSettings(claimed.screen.id, {
+      scaleMode: 'fill',
+      volumePct: 60,
+      tags: ['front-window'],
+      pixelShiftEnabled: true,
+      activeHours: {
+        enabled: true,
+        windows: [{ daysOfWeek: [1, 2, 3, 4, 5], startTime: '09:30', endTime: '20:00' }],
+      },
+      overlayConfig: {
+        qrEnabled: true,
+        qrUrl: 'https://example.com/book',
+        qrLabel: 'Book online',
+        qrPosition: 'bottom-right',
+        tickerEnabled: true,
+        tickerText: '20% off Gel Manicure',
+      },
+    });
+    const schedule = await createScreenSchedule({
+      screenId: claimed.screen.id,
+      playlistId: playlist.id,
+      name: 'Weekend Loop',
+      daysOfWeek: [6, 7],
+      startTime: '10:00',
+      endTime: '19:00',
+      priority: 5,
+    });
+
+    // Simulate reinstalling app or swapping Fire Stick -> new pending device code
+    const newReg = await registerPendingDevice({ deviceUuid: 'tv-new-stick-002', appVersion: '1.9.0' });
+    const beforeCount = (await getDashboardState()).screens.filter((s) => s.status === 'paired').length;
+
+    const repaired = await repairScreenByCode({
+      screenId: claimed.screen.id,
+      pairingCode: newReg.pairingCode.replace('-', '').toLowerCase(),
+    });
+
+    expect(repaired.screen.id).toBe(claimed.screen.id);
+    expect(repaired.previousDeviceUuid).toBe('tv-old-box-001');
+    expect(repaired.screen.deviceUuid).toBe('tv-new-stick-002');
+    expect(repaired.screen.appVersion).toBe('1.9.0');
+    expect(repaired.screen.name).toBe('TV Quầy Lễ Tân');
+    expect(repaired.screen.venueId).toBe(venue.id);
+    expect(repaired.screen.orientationDeg).toBe(90);
+    expect(repaired.screen.scaleMode).toBe('fill');
+    expect(repaired.screen.defaultPlaylistId).toBe(playlist.id);
+    expect(repaired.screen.activeHours?.enabled).toBe(true);
+    expect(repaired.screen.overlayConfig?.qrEnabled).toBe(true);
+    expect(repaired.screen.tags).toEqual(['front-window']);
+
+    // Zero duplicate screens left behind
+    const stateAfter = await getDashboardState();
+    expect(stateAfter.screens.filter((s) => s.status === 'paired').length).toBe(beforeCount);
+    expect(stateAfter.schedules.some((sc) => sc.id === schedule.id && sc.screenId === claimed.screen.id)).toBe(true);
+
+    // New Fire Stick picks up its one-time device token and can sync immediately
+    const newClaim = await pollDeviceClaimStatus('tv-new-stick-002');
+    expect(newClaim.status).toBe('paired');
+    expect(newClaim.screenId).toBe(claimed.screen.id);
+    expect(newClaim.deviceToken).toBeTruthy();
+
+    const sync = await buildDeviceSyncManifest(newClaim.deviceToken!, 'http://localhost:3050');
+    expect(sync?.manifest.screenId).toBe(claimed.screen.id);
+    expect(sync?.manifest.orientationDeg).toBe(90);
+    expect(sync?.manifest.activeHours?.enabled).toBe(true);
+    expect(sync?.manifest.schedules.length).toBe(1);
+
+    // Old uninstalled box token is revoked immediately
+    expect(await buildDeviceSyncManifest(oldClaim.deviceToken!, 'http://localhost:3050')).toBeNull();
+
+    // Invalid code rejected cleanly
+    await expect(
+      repairScreenByCode({ screenId: claimed.screen.id, pairingCode: 'ZZZ-999' })
+    ).rejects.toThrow(/không tồn tại|hết hạn/);
+
+    // Cleanup
+    await deleteScreen(claimed.screen.id);
+    await deletePlaylist(playlist.id);
+    await deleteVenue(venue.id);
   });
 });

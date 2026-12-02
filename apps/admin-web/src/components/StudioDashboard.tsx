@@ -55,6 +55,7 @@ import {
   CreditCard,
   PauseCircle,
   PlayCircle,
+  Link2,
 } from 'lucide-react';
 import type {
   ActiveHoursConfig,
@@ -189,6 +190,7 @@ export function StudioDashboard({
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState<string | null>(null);
   const [showPairingModal, setShowPairingModal] = useState(false);
+  const [repairTargetScreen, setRepairTargetScreen] = useState<Screen | null>(null);
   const [previewAsset, setPreviewAsset] = useState<MediaAsset | null>(null);
   const [activeHoursScreen, setActiveHoursScreen] = useState<Screen | null>(null);
   const [otaGuideScreen, setOtaGuideScreen] = useState<Screen | null>(null);
@@ -992,7 +994,7 @@ export function StudioDashboard({
               onClick={() => setShowQuickGuide(true)}
               data-tip={tips.guideBtn}
               aria-label={t.guideBtn}
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#D4A853]/35 bg-[#D4A853]/10 px-2.5 py-1.5 text-xs font-bold text-[#F5DFAC] transition hover:bg-[#D4A853]/20 sm:px-3"
+              className="inline-flex h-9 w-9 items-center justify-center gap-1.5 rounded-xl border border-[#D4A853]/35 bg-[#D4A853]/10 text-xs font-bold text-[#F5DFAC] transition hover:bg-[#D4A853]/20 sm:h-auto sm:min-h-[38px] sm:w-auto sm:px-3 sm:py-1.5"
             >
               <HelpCircle className="h-4 w-4 shrink-0" />
               <span className="hidden sm:inline">{t.guideBtn}</span>
@@ -1011,27 +1013,43 @@ export function StudioDashboard({
             )}
 
             {onChangeLocale && (
-              <div
-                data-tip={tips.localeSwitch}
-                className="inline-flex rounded-xl border border-white/10 bg-[#11151C] p-0.5 text-[10px] font-bold sm:text-[11px]"
-                role="group"
-                aria-label="Language"
-              >
-                {(['vi', 'fr', 'en'] as StudioLocale[]).map((code) => (
-                  <button
-                    key={code}
-                    type="button"
-                    onClick={() => onChangeLocale(code)}
-                    className={`rounded-lg px-1.5 py-1 uppercase transition sm:px-2 sm:py-1.5 ${
-                      locale === code
-                        ? 'bg-[#D4A853]/20 text-[#F5DFAC]'
-                        : 'text-zinc-400 hover:text-white'
-                    }`}
-                  >
-                    {code}
-                  </button>
-                ))}
-              </div>
+              <>
+                {/* Compact 1-tap locale cycle button on phones so + Pair TV fits cleanly */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    const order: StudioLocale[] = ['vi', 'fr', 'en'];
+                    const next = order[(order.indexOf(locale) + 1) % order.length];
+                    onChangeLocale(next);
+                  }}
+                  data-tip={tips.localeSwitch}
+                  aria-label="Language"
+                  className="inline-flex h-9 min-w-[34px] items-center justify-center rounded-xl border border-white/10 bg-[#11151C] px-2 text-[11px] font-bold uppercase text-[#F5DFAC] transition hover:border-[#D4A853]/40 sm:hidden"
+                >
+                  {locale}
+                </button>
+                <div
+                  data-tip={tips.localeSwitch}
+                  className="hidden rounded-xl border border-white/10 bg-[#11151C] p-0.5 text-[11px] font-bold sm:inline-flex"
+                  role="group"
+                  aria-label="Language"
+                >
+                  {(['vi', 'fr', 'en'] as StudioLocale[]).map((code) => (
+                    <button
+                      key={code}
+                      type="button"
+                      onClick={() => onChangeLocale(code)}
+                      className={`rounded-lg px-2 py-1.5 uppercase transition ${
+                        locale === code
+                          ? 'bg-[#D4A853]/20 text-[#F5DFAC]'
+                          : 'text-zinc-400 hover:text-white'
+                      }`}
+                    >
+                      {code}
+                    </button>
+                  ))}
+                </div>
+              </>
             )}
 
             {isAdmin && state.venues.length > 1 && (
@@ -1054,12 +1072,16 @@ export function StudioDashboard({
             {isAdmin && (
               <button
                 type="button"
-                onClick={() => setShowPairingModal(true)}
+                onClick={() => {
+                  setRepairTargetScreen(null);
+                  setShowPairingModal(true);
+                }}
                 data-tip={tips.pairTvBtn}
-                className="hidden min-h-[38px] items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#D4A853] to-[#B98B35] px-3.5 py-2 text-xs font-bold text-black shadow-lg shadow-[#D4A853]/15 transition hover:brightness-110 sm:inline-flex"
+                className="inline-flex h-9 items-center gap-1 rounded-xl bg-gradient-to-r from-[#D4A853] to-[#B98B35] px-2.5 text-[11px] font-bold text-black shadow-lg shadow-[#D4A853]/15 transition hover:brightness-110 sm:h-auto sm:min-h-[38px] sm:gap-1.5 sm:px-3.5 sm:py-2 sm:text-xs"
               >
-                <Plus className="h-4 w-4" />
-                {t.pairTvBtn}
+                <Plus className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" />
+                <span className="sm:hidden">{t.pairTvShort}</span>
+                <span className="hidden sm:inline">{t.pairTvBtn}</span>
               </button>
             )}
 
@@ -1345,7 +1367,10 @@ export function StudioDashboard({
                   <button
                     type="button"
                     data-tip={tips.qaPair}
-                    onClick={() => setShowPairingModal(true)}
+                    onClick={() => {
+                      setRepairTargetScreen(null);
+                      setShowPairingModal(true);
+                    }}
                     className="group flex min-w-0 flex-col items-start gap-1.5 rounded-2xl border border-white/10 bg-[#11151C] p-3.5 text-left transition hover:border-emerald-400/50 sm:p-4"
                   >
                     <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-400/30">
@@ -1481,7 +1506,10 @@ export function StudioDashboard({
                 {isAdmin && (
                   <button
                     type="button"
-                    onClick={() => setShowPairingModal(true)}
+                    onClick={() => {
+                      setRepairTargetScreen(null);
+                      setShowPairingModal(true);
+                    }}
                     className="mt-4 inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-gradient-to-r from-[#D4A853] to-[#B98B35] px-5 py-2.5 text-xs font-bold text-black"
                   >
                     <Plus className="h-4 w-4" />
@@ -1809,6 +1837,31 @@ export function StudioDashboard({
                             </button>
                           </div>
 
+                          {/* Offline Re-pair Shortcut Banner for Admin (1-tap after reinstalling app or swapping Fire Stick) */}
+                          {isAdmin && !online && (
+                            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#D4A853]/35 bg-[#D4A853]/10 px-3.5 py-2.5 text-xs">
+                              <span className="text-zinc-200">
+                                {locale === 'fr'
+                                  ? 'TV hors ligne — app réinstallée ou boîtier remplacé ?'
+                                  : locale === 'en'
+                                    ? 'TV offline — reinstalled the app or swapped hardware?'
+                                    : 'TV đang mất kết nối — vừa cài lại app hoặc đổi TV Box?'}
+                              </span>
+                              <button
+                                type="button"
+                                data-tip={tips.tvRepair}
+                                onClick={() => {
+                                  setRepairTargetScreen(screen);
+                                  setShowPairingModal(true);
+                                }}
+                                className="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-lg bg-[#D4A853] px-3 py-1.5 text-xs font-bold text-black shadow transition hover:bg-[#E8C77B]"
+                              >
+                                <Link2 className="h-3.5 w-3.5" />
+                                {t.tvRepairBtn}
+                              </button>
+                            </div>
+                          )}
+
                           {/* Friendly Help Bar for Venue Owners; Full Technical Drawer for Admin */}
                           {!isAdmin ? (
                             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/8 bg-[#090B0F] px-3.5 py-2.5 text-xs">
@@ -2053,6 +2106,18 @@ export function StudioDashboard({
                                       >
                                         <Pencil className="h-3.5 w-3.5" />
                                         Đổi tên
+                                      </button>
+                                      <button
+                                        type="button"
+                                        data-tip={tips.tvRepair}
+                                        onClick={() => {
+                                          setRepairTargetScreen(screen);
+                                          setShowPairingModal(true);
+                                        }}
+                                        className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-[#D4A853]/40 bg-[#D4A853]/12 px-3 py-1.5 font-semibold text-[#F5DFAC] transition hover:bg-[#D4A853]/25"
+                                      >
+                                        <Link2 className="h-3.5 w-3.5" />
+                                        {t.tvRepairBtn}
                                       </button>
                                       <button
                                         type="button"
@@ -3171,15 +3236,37 @@ export function StudioDashboard({
         )}
       </main>
 
-      {/* Pairing Modal (Admin-only) */}
+      {/* Pairing & Re-pair Modal (Admin-only) */}
       {showPairingModal && isAdmin && (
         <PairingModal
           venues={state.venues}
           playlists={state.playlists}
-          onClose={() => setShowPairingModal(false)}
-          onSuccess={async () => {
+          screens={state.screens}
+          initialRepairScreen={repairTargetScreen}
+          locale={locale}
+          onClose={() => {
+            setShowPairingModal(false);
+            setRepairTargetScreen(null);
+          }}
+          onSuccess={async (mode, screenName) => {
             await fetchState();
-            showToast('Ghép TV mới thành công! TV sẽ tự tải video về bộ nhớ offline.');
+            if (mode === 'repair') {
+              showToast(
+                locale === 'fr'
+                  ? `Rejumelage réussi pour ${screenName || 'la TV'} ! Tous les réglages sont conservés.`
+                  : locale === 'en'
+                    ? `Re-paired ${screenName || 'TV'} successfully! All settings & schedules preserved.`
+                    : `Ghép lại mã thành công cho ${screenName || 'TV'}! Giữ nguyên toàn bộ nội dung & lịch phát.`
+              );
+            } else {
+              showToast(
+                locale === 'fr'
+                  ? 'TV jumelée avec succès ! Téléchargement hors ligne en cours.'
+                  : locale === 'en'
+                    ? 'New TV paired! Videos will sync offline automatically.'
+                    : 'Ghép TV mới thành công! TV sẽ tự tải video về bộ nhớ offline.'
+              );
+            }
           }}
         />
       )}
