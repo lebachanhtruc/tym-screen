@@ -1,4 +1,5 @@
 import java.util.Properties
+import org.gradle.api.GradleException
 
 plugins {
     id("com.android.application")
@@ -54,12 +55,9 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            val relSigning = signingConfigs.getByName("release")
-            signingConfig = if (relSigning.storeFile != null && relSigning.storeFile!!.exists()) {
-                relSigning
-            } else {
-                signingConfigs.getByName("debug")
-            }
+            // Fail-fast: NEVER fall back to the debug keystore for release APKs.
+            // A mismatched signature breaks in-place OTA upgrades on deployed store TVs.
+            signingConfig = signingConfigs.getByName("release")
         }
         debug {
             isMinifyEnabled = false
@@ -110,4 +108,50 @@ dependencies {
     // Unit testing
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlin:kotlin-test:2.0.21")
+}
+
+// Fail-fast guard: abort immediately if any Release build task runs without the permanent release keystore.
+gradle.taskGraph.whenReady {
+    val buildingRelease = allTasks.any { task ->
+        val name = task.name
+        name.contains("Release") &&
+            (name.startsWith("assemble") ||
+                name.startsWith("bundle") ||
+                name.startsWith("package") ||
+                name.startsWith("validateSigning"))
+    }
+    if (buildingRelease) {
+        val relSigning = android.signingConfigs.getByName("release")
+        val ksFile = relSigning.storeFile
+        val missingCreds =
+            relSigning.storePassword.isNullOrBlank() ||
+                relSigning.keyAlias.isNullOrBlank() ||
+                relSigning.keyPassword.isNullOrBlank()
+        if (ksFile == null || !ksFile.exists() || missingCreds) {
+            throw GradleException(
+                """
+                |❌ BLOCKED: Release APK signing keystore is missing or incomplete!
+                |   Expected keystore/keystore.properties (or TYM_KEYSTORE_* env vars) pointing to tym-screen-release.jks.
+                |   Fallback to the Android debug keystore is permanently disabled so deployed TVs never receive
+                |   an incompatible signature that breaks OTA updates.
+                """.trimMargin()
+            )
+        }
+    }
+}
+
+// Automated pre-release APK verification (certificate fingerprint + packageId + permissions + SHA-256)
+tasks.register<Exec>("verifyReleaseApk") {
+    group = "verification"
+    description = "Verify release APK signature matches pinned TYM Production release cert and print SHA-256."
+    workingDir = rootProject.file("../..")
+    commandLine(
+        "bash",
+        "scripts/verify-apk-release.sh",
+        "apps/tv-player-android/app/build/outputs/apk/release/app-release.apk"
+    )
+}
+
+tasks.matching { it.name == "assembleRelease" }.configureEach {
+    finalizedBy("verifyReleaseApk")
 }
