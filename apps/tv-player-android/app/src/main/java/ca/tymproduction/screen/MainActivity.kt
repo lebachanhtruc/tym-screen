@@ -513,12 +513,10 @@ class MainActivity : AppCompatActivity() {
         if (reqAt.isNullOrEmpty() || reqAt == prefs.getLastScreenshotReqAt()) return
         prefs.setLastScreenshotReqAt(reqAt)
 
-        val jpeg = withContext(Dispatchers.Main) {
-            playerView.captureFrameJpeg(
-                isBlackout = isBlackoutMode,
-                screenName = manifest.screenName,
-            )
-        } ?: return
+        val jpeg = playerView.captureFrameJpeg(
+            isBlackout = isBlackoutMode,
+            screenName = manifest.screenName,
+        ) ?: return
 
         withContext(Dispatchers.IO) {
             apiClient.uploadScreenshot(baseUrl, token, jpeg)
@@ -791,7 +789,7 @@ class MainActivity : AppCompatActivity() {
 
         dialog = AlertDialog.Builder(this)
             .setTitle("Cấu hình TYM Screen")
-            .setMessage("$versionLine\n\nĐịa chỉ máy chủ TYM Screen Studio:")
+            .setMessage("$versionLine\nBộ dựng hình: ${playerView.activeRenderModeLabel()}\n\nĐịa chỉ máy chủ TYM Screen Studio:")
             .setView(container)
             .setPositiveButton("Lưu & Đồng bộ") { _, _ ->
                 val newUrl = input.text.toString().trim()

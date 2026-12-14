@@ -11,13 +11,13 @@ export interface AppReleaseConfig {
 const DEFAULT_R2_PUBLIC_URL = 'https://pub-bd2ddbb9bbed4da4b8f31cdc02d83a32.r2.dev';
 
 const BUILTIN_LATEST_RELEASE: AppReleaseConfig = {
-  versionName: '1.9.0',
-  versionCode: 8,
-  apkUrl: `${DEFAULT_R2_PUBLIC_URL}/downloads/tym-screen-v1.9.0.apk`,
-  sha256: '0f00259c8285c45aeddd4e80feddefca51cb9176c2e0c5d2b3eabbb066b029c4',
-  fileSizeBytes: 5869977,
+  versionName: '1.10.0',
+  versionCode: 9,
+  apkUrl: `${DEFAULT_R2_PUBLIC_URL}/downloads/tym-screen-v1.10.0.apk`,
+  sha256: '5010f3e44963e89aadadaa9ee7d3d156a8591d66d890553b69e243e0690b5f69',
+  fileSizeBytes: 5874701,
   releaseNotes:
-    'Bản Luxury UX/Art & Bảo Mật v1.9.0 (ký số vĩnh viễn) · Thẻ Flash/QR bo góc viền Gold, vùng an toàn Overscan 5%, QR tự né Ticker, chuyển cảnh mượt & QR quét mở nhanh Studio',
+    'Bản Hardware Video Overlay v1.10.0 (ký số vĩnh viễn) · Tự động dùng SurfaceView cho TV ngang 0° để mở khóa 4K gốc & TV PQ Engine rực màu trên TCL Fire TV, giữ TextureView cho TV dọc 90°/270° & chụp Snap TV bằng PixelCopy',
   minOtaVersion: '1.3.0',
 };
 

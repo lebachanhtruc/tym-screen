@@ -144,12 +144,12 @@ describe('TYM Screen Store — End-to-End Pairing, Sync Manifest & Heartbeat', (
       freeStorageMb: 4120,
       isOfflineCacheReady: true,
       appVersion: '1.2.0',
-      otaReadyVersion: '1.9.0',
+      otaReadyVersion: '1.10.0',
     });
     expect(hbOk).toBe(true);
 
     // 8. Admin triggers remote 1-click OTA prompt -> manifest includes appUpdate + promptRequestedAt
-    expect(sync2!.manifest.appUpdate?.versionName).toBe('1.9.0');
+    expect(sync2!.manifest.appUpdate?.versionName).toBe('1.10.0');
     expect(sync2!.manifest.appUpdate?.promptRequestedAt).toBeNull();
     await updateScreenSettings(claimed.screen.id, { triggerOtaPrompt: true });
     const sync3 = await buildDeviceSyncManifest(claimed.deviceToken, 'http://localhost:3050');
@@ -160,18 +160,18 @@ describe('TYM Screen Store — End-to-End Pairing, Sync Manifest & Heartbeat', (
     const updatedScreen = afterState.screens.find((s) => s.id === claimed.screen.id);
     expect(updatedScreen?.lastPlayingTitle).toBe('Lẩu Thái Tom-Yum 20s');
     expect(updatedScreen?.freeStorageMb).toBe(4120);
-    expect(updatedScreen?.otaReadyVersion).toBe('1.9.0');
+    expect(updatedScreen?.otaReadyVersion).toBe('1.10.0');
     expect(updatedScreen?.otaPromptAt).toBeTruthy();
 
-    // 9. Once TV reports v1.9.0 in heartbeat, otaReadyVersion clears automatically
+    // 9. Once TV reports v1.10.0 in heartbeat, otaReadyVersion clears automatically
     await recordDeviceHeartbeat(claimed.deviceToken, {
       playingTitle: 'Lẩu Thái Tom-Yum 20s',
-      appVersion: '1.9.0',
-      otaReadyVersion: '1.9.0',
+      appVersion: '1.10.0',
+      otaReadyVersion: '1.10.0',
     });
     const finalState = await getDashboardState();
     const upgradedScreen = finalState.screens.find((s) => s.id === claimed.screen.id);
-    expect(upgradedScreen?.appVersion).toBe('1.9.0');
+    expect(upgradedScreen?.appVersion).toBe('1.10.0');
     expect(upgradedScreen?.otaReadyVersion).toBeNull();
 
     // 10. Sprint 1 + Sprint 3: scaleMode, volumePct, screenshot, tags, pixelShift, restart & bulk push
@@ -266,7 +266,7 @@ describe('TYM Screen Store — End-to-End Pairing, Sync Manifest & Heartbeat', (
   });
 
   it('re-pairs an existing TV with a new 6-char code while preserving 100% settings and preventing duplicates', async () => {
-    const venue = await createVenue({ name: 'Salon Nail Luxe' });
+    const venue = await createVenue({ name: 'Salon Nail Luxe', timezone: 'America/Toronto' });
     const playlist = await createPlaylist({ venueId: venue.id, name: 'Menu Nail 4K' });
     const oldReg = await registerPendingDevice({ deviceUuid: 'tv-old-box-001', appVersion: '1.1.0' });
     const claimed = await claimScreenByCode({
@@ -306,6 +306,7 @@ describe('TYM Screen Store — End-to-End Pairing, Sync Manifest & Heartbeat', (
       startTime: '10:00',
       endTime: '19:00',
       priority: 5,
+      enabled: true,
     });
 
     // Simulate reinstalling app or swapping Fire Stick -> new pending device code

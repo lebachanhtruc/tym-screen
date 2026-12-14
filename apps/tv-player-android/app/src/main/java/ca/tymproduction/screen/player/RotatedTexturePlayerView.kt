@@ -11,30 +11,102 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.util.AttributeSet
+import android.view.Gravity
+import android.view.PixelCopy
 import android.view.Surface
+import android.view.SurfaceView
 import android.view.TextureView
 import android.widget.FrameLayout
 import android.widget.ImageView
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.exoplayer.ExoPlayer
 import coil.load
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.coroutines.resume
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 /**
- * Hardware-accelerated TV Signage Player View built on TextureView + single reusable Media3 ExoPlayer.
+ * Pure geometry and surface-selection rules for TYM Screen video rendering.
+ * Kept Android-free so every branch is covered by fast JVM unit tests.
+ */
+object VideoRenderLayout {
+
+    data class Bounds(val width: Int, val height: Int)
+
+    fun normalizeOrientationDeg(orientationDeg: Int): Int {
+        return when (orientationDeg) {
+            90, 180, 270 -> orientationDeg
+            else -> 0
+        }
+    }
+
+    /**
+     * Use hardware SurfaceView (HWC video overlay + native 4K + TV PQ Engine) whenever no
+     * software/GPU rotation is required (0°). Fall back to TextureView for 90°/180°/270°
+     * because Fire OS / TCL Fire TV does not support matrix transforms on SurfaceView.
+     */
+    fun shouldUseHardwareSurfaceView(orientationDeg: Int): Boolean {
+        return normalizeOrientationDeg(orientationDeg) == 0
+    }
+
+    /**
+     * Aspect-ratio-preserving Fit bounds for SurfaceView centered inside the parent container.
+     * Output never exceeds container dimensions and stays >= 1px on both axes.
+     */
+    fun computeSurfaceFitBounds(
+        containerW: Int,
+        containerH: Int,
+        videoW: Int,
+        videoH: Int,
+    ): Bounds {
+        val safeContainerW = containerW.coerceAtLeast(1)
+        val safeContainerH = containerH.coerceAtLeast(1)
+        if (videoW <= 0 || videoH <= 0) {
+            return Bounds(safeContainerW, safeContainerH)
+        }
+        val scale = min(
+            safeContainerW.toFloat() / videoW.toFloat(),
+            safeContainerH.toFloat() / videoH.toFloat(),
+        )
+        val targetW = (videoW * scale).roundToInt().coerceIn(1, safeContainerW)
+        val targetH = (videoH * scale).roundToInt().coerceIn(1, safeContainerH)
+        return Bounds(targetW, targetH)
+    }
+
+    fun computeCaptureBounds(srcW: Int, srcH: Int, maxWidth: Int = 960): Bounds? {
+        if (srcW <= 0 || srcH <= 0) return null
+        val aspect = srcH.toFloat() / srcW.toFloat()
+        val capMax = maxWidth.coerceAtLeast(320)
+        val w = min(capMax, srcW).coerceAtLeast(min(320, srcW)).coerceAtLeast(1)
+        val h = (w * aspect).roundToInt().coerceAtLeast(1)
+        return Bounds(w, h)
+    }
+}
+
+/**
+ * Dual-Mode Hardware TV Signage Player View built on Media3 ExoPlayer:
  *
- * Why TextureView instead of SurfaceView:
- * Amazon Fire OS / TCL Fire TV does NOT support arbitrary 90°/270° matrix transforms on SurfaceView,
- * whereas TextureView applies smooth hardware-composited rotation for portrait-mounted storefront TVs.
+ * - **0° (Landscape / Pre-rotated 4K & 1080p):** Uses [SurfaceView] so decoded frames bypass
+ *   the 1080p 8-bit GPU UI composition layer and go straight to the Hardware Video Overlay
+ *   (preserving native 4K resolution and activating TCL Fire TV's Hardware Video PQ Engine).
+ * - **90° / 180° / 270° (Portrait-mounted TVs rotated in-app):** Automatically switches to
+ *   [TextureView] because Amazon Fire OS / TCL Fire TV does not support arbitrary matrix
+ *   rotation on [SurfaceView].
  */
 class RotatedTexturePlayerView @JvmOverloads constructor(
     context: Context,
@@ -49,8 +121,18 @@ class RotatedTexturePlayerView @JvmOverloads constructor(
         val durationSec: Int,
     )
 
+    private val surfaceView = SurfaceView(context).apply {
+        layoutParams = LayoutParams(
+            LayoutParams.MATCH_PARENT,
+            LayoutParams.MATCH_PARENT,
+            Gravity.CENTER,
+        )
+        visibility = GONE
+    }
+
     private val textureView = TextureView(context).apply {
         layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
+        visibility = GONE
     }
 
     private val imageView = ImageView(context).apply {
@@ -61,11 +143,13 @@ class RotatedTexturePlayerView @JvmOverloads constructor(
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private var exoPlayer: ExoPlayer? = null
-    private var surface: Surface? = null
+    private var textureSurface: Surface? = null
 
     private var playlist: List<PlayableEntry> = emptyList()
     private var currentIndex: Int = 0
     private var orientationDeg: Int = 0
+    private var useSurfaceView: Boolean = VideoRenderLayout.shouldUseHardwareSurfaceView(0)
+    private var attachedOutputMode: String? = null
     private var scaleMode: String = "fit"
     private var muted: Boolean = false
     private var volumePct: Int = 100
@@ -80,27 +164,46 @@ class RotatedTexturePlayerView @JvmOverloads constructor(
 
     init {
         setBackgroundColor(0xFF000000.toInt())
+        addView(surfaceView)
         addView(textureView)
         addView(imageView)
         textureView.surfaceTextureListener = this
         initPlayer()
     }
 
+    fun activeRenderModeLabel(): String {
+        return if (useSurfaceView) {
+            "SurfaceView 4K (Hardware PQ · 0°)"
+        } else {
+            "TextureView (GPU Xoay ${orientationDeg}°)"
+        }
+    }
+
     private fun effectiveVolume(): Float {
         return if (muted) 0f else (volumePct.coerceIn(0, 100) / 100f)
+    }
+
+    private fun currentVideoScalingMode(): Int {
+        return if (scaleMode == "fill") {
+            C.VIDEO_SCALING_MODE_SCALE_TO_FIT_WITH_CROPPING
+        } else {
+            C.VIDEO_SCALING_MODE_SCALE_TO_FIT
+        }
     }
 
     private fun initPlayer() {
         if (exoPlayer != null) return
         val player = ExoPlayer.Builder(context).build().apply {
             volume = effectiveVolume()
+            videoScalingMode = currentVideoScalingMode()
             playWhenReady = true
             addListener(object : Player.Listener {
                 override fun onVideoSizeChanged(size: VideoSize) {
                     if (size.width > 0 && size.height > 0) {
-                        videoWidth = size.width
+                        val ratio = if (size.pixelWidthHeightRatio > 0f) size.pixelWidthHeightRatio else 1f
+                        videoWidth = (size.width * ratio).roundToInt().coerceAtLeast(1)
                         videoHeight = size.height
-                        applyTextureTransform()
+                        applyActiveVideoLayout()
                     }
                 }
 
@@ -120,27 +223,78 @@ class RotatedTexturePlayerView @JvmOverloads constructor(
         exoPlayer = player
     }
 
+    private fun attachVideoOutput(player: ExoPlayer) {
+        if (useSurfaceView) {
+            if (attachedOutputMode != "surface") {
+                player.setVideoSurfaceView(surfaceView)
+                attachedOutputMode = "surface"
+            }
+        } else {
+            if (attachedOutputMode == "surface") {
+                player.clearVideoSurfaceView(surfaceView)
+                attachedOutputMode = null
+            }
+            val surface = textureSurface
+            if (surface != null && attachedOutputMode != "texture") {
+                player.setVideoSurface(surface)
+                attachedOutputMode = "texture"
+            }
+        }
+    }
+
+    private fun detachVideoOutput(player: ExoPlayer?) {
+        player?.clearVideoSurface()
+        attachedOutputMode = null
+    }
+
+    private fun applyActiveVideoLayout() {
+        if (useSurfaceView) {
+            applySurfaceLayout()
+        } else {
+            applyTextureTransform()
+        }
+    }
+
     fun applyConfig(
         orientationDeg: Int,
         muted: Boolean,
         scaleMode: String = "fit",
         volumePct: Int = 100,
     ) {
-        val normalizedDeg = when (orientationDeg) {
-            90, 180, 270 -> orientationDeg
-            else -> 0
-        }
+        val normalizedDeg = VideoRenderLayout.normalizeOrientationDeg(orientationDeg)
+        val nextUseSurface = VideoRenderLayout.shouldUseHardwareSurfaceView(normalizedDeg)
+        val surfaceModeChanged = (nextUseSurface != useSurfaceView)
+
         this.orientationDeg = normalizedDeg
         this.scaleMode = if (scaleMode == "fill") "fill" else "fit"
         this.muted = muted
         this.volumePct = volumePct.coerceIn(0, 100)
+
         exoPlayer?.volume = effectiveVolume()
+        exoPlayer?.videoScalingMode = currentVideoScalingMode()
         imageView.scaleType = if (this.scaleMode == "fill") {
             ImageView.ScaleType.CENTER_CROP
         } else {
             ImageView.ScaleType.FIT_CENTER
         }
-        applyTextureTransform()
+
+        if (surfaceModeChanged) {
+            val wasVideoActive = (surfaceView.visibility == VISIBLE || textureView.visibility == VISIBLE)
+            detachVideoOutput(exoPlayer)
+            useSurfaceView = nextUseSurface
+            if (wasVideoActive) {
+                if (useSurfaceView) {
+                    textureView.visibility = GONE
+                    surfaceView.visibility = VISIBLE
+                } else {
+                    surfaceView.visibility = GONE
+                    textureView.visibility = VISIBLE
+                }
+                exoPlayer?.let { attachVideoOutput(it) }
+            }
+        }
+
+        applyActiveVideoLayout()
         applyImageRotation()
     }
 
@@ -153,6 +307,8 @@ class RotatedTexturePlayerView @JvmOverloads constructor(
         currentIndex = 0
         if (playlist.isEmpty()) {
             exoPlayer?.stop()
+            detachVideoOutput(exoPlayer)
+            surfaceView.visibility = GONE
             textureView.visibility = GONE
             imageView.visibility = GONE
             return
@@ -175,12 +331,20 @@ class RotatedTexturePlayerView @JvmOverloads constructor(
 
         if (entry.mediaType == "video") {
             imageView.visibility = GONE
-            textureView.visibility = VISIBLE
+            if (useSurfaceView) {
+                textureView.visibility = GONE
+                surfaceView.visibility = VISIBLE
+            } else {
+                surfaceView.visibility = GONE
+                textureView.visibility = VISIBLE
+            }
             val player = exoPlayer ?: run {
                 initPlayer()
                 exoPlayer!!
             }
-            surface?.let { player.setVideoSurface(it) }
+            player.videoScalingMode = currentVideoScalingMode()
+            attachVideoOutput(player)
+            applyActiveVideoLayout()
             player.repeatMode = if (playlist.size == 1) {
                 Player.REPEAT_MODE_ONE
             } else {
@@ -192,6 +356,8 @@ class RotatedTexturePlayerView @JvmOverloads constructor(
             player.play()
         } else {
             exoPlayer?.stop()
+            detachVideoOutput(exoPlayer)
+            surfaceView.visibility = GONE
             textureView.visibility = GONE
             imageView.visibility = VISIBLE
             imageView.load(entry.localFile) {
@@ -200,6 +366,38 @@ class RotatedTexturePlayerView @JvmOverloads constructor(
             applyImageRotation()
             val delayMs = entry.durationSec.coerceAtLeast(3) * 1000L
             mainHandler.postDelayed(imageAdvanceRunnable, delayMs)
+        }
+    }
+
+    private fun applySurfaceLayout() {
+        val containerW = width
+        val containerH = height
+        if (containerW <= 0 || containerH <= 0) return
+
+        val lp = (surfaceView.layoutParams as? LayoutParams)
+            ?: LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT, Gravity.CENTER)
+
+        val (targetW, targetH) = if (scaleMode == "fill") {
+            LayoutParams.MATCH_PARENT to LayoutParams.MATCH_PARENT
+        } else {
+            val bounds = VideoRenderLayout.computeSurfaceFitBounds(
+                containerW = containerW,
+                containerH = containerH,
+                videoW = videoWidth,
+                videoH = videoHeight,
+            )
+            if (bounds.width == containerW && bounds.height == containerH) {
+                LayoutParams.MATCH_PARENT to LayoutParams.MATCH_PARENT
+            } else {
+                bounds.width to bounds.height
+            }
+        }
+
+        if (lp.width != targetW || lp.height != targetH || lp.gravity != Gravity.CENTER) {
+            lp.width = targetW
+            lp.height = targetH
+            lp.gravity = Gravity.CENTER
+            surfaceView.layoutParams = lp
         }
     }
 
@@ -234,53 +432,157 @@ class RotatedTexturePlayerView @JvmOverloads constructor(
 
     /**
      * Captures a compressed live JPEG snapshot of what is physically rendered on TV.
-     * Must be invoked on the Main thread. Always recycles temporary Bitmaps.
+     * Supports hardware SurfaceView via PixelCopy (API 24+), TextureView via getBitmap(),
+     * static ImageView posters, and Blackout Sleep status cards. Always recycles temporary Bitmaps.
      */
-    fun captureFrameJpeg(isBlackout: Boolean, screenName: String = "TYM Screen", maxWidth: Int = 960): ByteArray? {
-        var bitmap: Bitmap? = null
-        return try {
-            bitmap = if (isBlackout) {
-                Bitmap.createBitmap(640, 360, Bitmap.Config.RGB_565).also { bmp ->
-                    val canvas = Canvas(bmp)
-                    canvas.drawColor(Color.BLACK)
-                    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                        color = Color.parseColor("#8A93A2")
-                        textSize = 22f
-                        textAlign = Paint.Align.CENTER
+    suspend fun captureFrameJpeg(
+        isBlackout: Boolean,
+        screenName: String = "TYM Screen",
+        maxWidth: Int = 960,
+    ): ByteArray? {
+        val bitmap: Bitmap? = withContext(Dispatchers.Main) {
+            try {
+                when {
+                    isBlackout -> renderBlackoutBitmap(screenName)
+
+                    useSurfaceView &&
+                        surfaceView.visibility == VISIBLE &&
+                        surfaceView.width > 0 &&
+                        surfaceView.height > 0 &&
+                        surfaceView.holder.surface?.isValid == true -> {
+                        captureSurfaceViewBitmap(maxWidth)
                     }
-                    val ts = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
-                    canvas.drawText("BLACKOUT SLEEP MODE", 320f, 165f, paint)
-                    paint.textSize = 15f
-                    canvas.drawText("$screenName · $ts", 320f, 198f, paint)
+
+                    !useSurfaceView &&
+                        textureView.visibility == VISIBLE &&
+                        textureView.isAvailable &&
+                        textureView.width > 0 &&
+                        textureView.height > 0 -> {
+                        val bounds = VideoRenderLayout.computeCaptureBounds(
+                            srcW = textureView.width,
+                            srcH = textureView.height,
+                            maxWidth = maxWidth,
+                        ) ?: return@withContext null
+                        textureView.getBitmap(bounds.width, bounds.height)
+                    }
+
+                    width > 0 && height > 0 -> {
+                        val bounds = VideoRenderLayout.computeCaptureBounds(
+                            srcW = width,
+                            srcH = height,
+                            maxWidth = maxWidth,
+                        ) ?: return@withContext null
+                        Bitmap.createBitmap(bounds.width, bounds.height, Bitmap.Config.RGB_565).also { bmp ->
+                            val canvas = Canvas(bmp)
+                            canvas.scale(
+                                bounds.width.toFloat() / width.toFloat(),
+                                bounds.height.toFloat() / height.toFloat(),
+                            )
+                            draw(canvas)
+                        }
+                    }
+
+                    else -> null
                 }
-            } else if (textureView.visibility == VISIBLE && textureView.isAvailable && textureView.width > 0 && textureView.height > 0) {
-                val aspect = textureView.height.toFloat() / textureView.width.toFloat()
-                val w = min(maxWidth, textureView.width).coerceAtLeast(320)
-                val h = (w * aspect).toInt().coerceAtLeast(180)
-                textureView.getBitmap(w, h)
-            } else if (width > 0 && height > 0) {
-                val aspect = height.toFloat() / width.toFloat()
-                val w = min(maxWidth, width).coerceAtLeast(320)
-                val h = (w * aspect).toInt().coerceAtLeast(180)
-                Bitmap.createBitmap(w, h, Bitmap.Config.RGB_565).also { bmp ->
-                    val canvas = Canvas(bmp)
-                    canvas.scale(w.toFloat() / width.toFloat(), h.toFloat() / height.toFloat())
-                    draw(canvas)
-                }
-            } else {
+            } catch (_: Exception) {
                 null
             }
-
-            if (bitmap == null) return null
-            ByteArrayOutputStream().use { out ->
-                bitmap.compress(Bitmap.CompressFormat.JPEG, 78, out)
-                out.toByteArray()
-            }
-        } catch (_: Exception) {
-            null
-        } finally {
-            bitmap?.recycle()
         }
+
+        if (bitmap == null) return null
+        return withContext(Dispatchers.Default) {
+            try {
+                ByteArrayOutputStream().use { out ->
+                    bitmap.compress(Bitmap.CompressFormat.JPEG, 78, out)
+                    out.toByteArray()
+                }
+            } catch (_: Exception) {
+                null
+            } finally {
+                bitmap.recycle()
+            }
+        }
+    }
+
+    private fun renderBlackoutBitmap(screenName: String): Bitmap {
+        return Bitmap.createBitmap(640, 360, Bitmap.Config.RGB_565).also { bmp ->
+            val canvas = Canvas(bmp)
+            canvas.drawColor(Color.BLACK)
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.parseColor("#8A93A2")
+                textSize = 22f
+                textAlign = Paint.Align.CENTER
+            }
+            val ts = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
+            canvas.drawText("BLACKOUT SLEEP MODE", 320f, 165f, paint)
+            paint.textSize = 15f
+            canvas.drawText("$screenName · $ts", 320f, 198f, paint)
+        }
+    }
+
+    /**
+     * Captures the hardware SurfaceView plane safely with PixelCopy (API 24+).
+     * Uses AtomicBoolean ownership handoff so a slow PixelCopy callback can never write
+     * into a recycled Bitmap if the 3s timeout expires first.
+     */
+    private suspend fun captureSurfaceViewBitmap(maxWidth: Int): Bitmap? {
+        val bounds = VideoRenderLayout.computeCaptureBounds(
+            srcW = surfaceView.width,
+            srcH = surfaceView.height,
+            maxWidth = maxWidth,
+        ) ?: return null
+
+        val bmp = try {
+            Bitmap.createBitmap(bounds.width, bounds.height, Bitmap.Config.ARGB_8888)
+        } catch (_: Exception) {
+            return null
+        }
+
+        val callbackHandled = AtomicBoolean(false)
+        val success = withTimeoutOrNull(3_000L) {
+            suspendCancellableCoroutine<Boolean> { cont ->
+                try {
+                    PixelCopy.request(
+                        surfaceView,
+                        bmp,
+                        { copyResult ->
+                            val ok = (copyResult == PixelCopy.SUCCESS)
+                            if (callbackHandled.compareAndSet(false, true)) {
+                                if (cont.isActive) {
+                                    cont.resume(ok)
+                                } else {
+                                    bmp.recycle()
+                                }
+                            } else {
+                                // Caller already timed out; callback owns final recycle
+                                bmp.recycle()
+                            }
+                        },
+                        mainHandler,
+                    )
+                } catch (_: Exception) {
+                    if (callbackHandled.compareAndSet(false, true)) {
+                        if (cont.isActive) {
+                            cont.resume(false)
+                        } else {
+                            bmp.recycle()
+                        }
+                    } else {
+                        bmp.recycle()
+                    }
+                }
+            }
+        } ?: false
+
+        if (success) {
+            return bmp
+        }
+
+        // If callback already ran and failed, recycle immediately; otherwise let callback recycle on arrival.
+        if (!callbackHandled.compareAndSet(false, true)) {
+            bmp.recycle()
+        }
+        return null
     }
 
     private fun applyImageRotation() {
@@ -301,14 +603,17 @@ class RotatedTexturePlayerView @JvmOverloads constructor(
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        applyTextureTransform()
+        applyActiveVideoLayout()
         applyImageRotation()
     }
 
     override fun onSurfaceTextureAvailable(st: SurfaceTexture, width: Int, height: Int) {
-        surface?.release()
-        surface = Surface(st)
-        exoPlayer?.setVideoSurface(surface)
+        textureSurface?.release()
+        textureSurface = Surface(st)
+        if (!useSurfaceView) {
+            exoPlayer?.setVideoSurface(textureSurface)
+            attachedOutputMode = "texture"
+        }
         applyTextureTransform()
     }
 
@@ -317,9 +622,14 @@ class RotatedTexturePlayerView @JvmOverloads constructor(
     }
 
     override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
-        exoPlayer?.clearVideoSurface()
-        surface?.release()
-        surface = null
+        if (!useSurfaceView) {
+            exoPlayer?.clearVideoSurface(textureSurface)
+            if (attachedOutputMode == "texture") {
+                attachedOutputMode = null
+            }
+        }
+        textureSurface?.release()
+        textureSurface = null
         return true
     }
 
@@ -334,6 +644,10 @@ class RotatedTexturePlayerView @JvmOverloads constructor(
      * Subtle ±3px anti-burn-in pixel shift orbit to protect panels showing static menus.
      */
     fun setPixelShift(offsetX: Float, offsetY: Float) {
+        if (surfaceView.translationX != offsetX || surfaceView.translationY != offsetY) {
+            surfaceView.translationX = offsetX
+            surfaceView.translationY = offsetY
+        }
         if (textureView.translationX != offsetX || textureView.translationY != offsetY) {
             textureView.translationX = offsetX
             textureView.translationY = offsetY
@@ -348,11 +662,11 @@ class RotatedTexturePlayerView @JvmOverloads constructor(
     fun softResetPlayer() {
         val currentEntries = playlist
         mainHandler.removeCallbacks(imageAdvanceRunnable)
-        exoPlayer?.clearVideoSurface()
+        detachVideoOutput(exoPlayer)
         exoPlayer?.release()
         exoPlayer = null
         initPlayer()
-        surface?.let { exoPlayer?.setVideoSurface(it) }
+        exoPlayer?.let { attachVideoOutput(it) }
         if (currentEntries.isNotEmpty()) {
             playlist = emptyList()
             setPlaylist(currentEntries)
@@ -365,8 +679,10 @@ class RotatedTexturePlayerView @JvmOverloads constructor(
     fun enterBlackoutSleep() {
         mainHandler.removeCallbacks(imageAdvanceRunnable)
         exoPlayer?.stop()
+        detachVideoOutput(exoPlayer)
         exoPlayer?.clearMediaItems()
         playlist = emptyList()
+        surfaceView.visibility = GONE
         textureView.visibility = GONE
         imageView.visibility = GONE
     }
@@ -384,10 +700,10 @@ class RotatedTexturePlayerView @JvmOverloads constructor(
 
     fun releasePlayer() {
         mainHandler.removeCallbacks(imageAdvanceRunnable)
-        exoPlayer?.clearVideoSurface()
+        detachVideoOutput(exoPlayer)
         exoPlayer?.release()
         exoPlayer = null
-        surface?.release()
-        surface = null
+        textureSurface?.release()
+        textureSurface = null
     }
 }
